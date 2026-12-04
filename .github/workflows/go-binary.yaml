@@ -167,7 +167,7 @@ jobs:
         name: Determine Version
         uses: gittools/actions/gitversion/execute@v4.7.2
         with:
-          overrideConfig: workflow=TrunkBased/preview1
+          configFilePath: GitVersion.yml
       - name: Install Dependencies
         run: go get ./...
         shell: bash
@@ -368,7 +368,7 @@ jobs:
         name: Determine Version
         uses: gittools/actions/gitversion/execute@v4.7.2
         with:
-          overrideConfig: workflow=TrunkBased/preview1
+          configFilePath: GitVersion.yml
       - name: Login to DockerHub
         uses: docker/login-action@v4
         with:

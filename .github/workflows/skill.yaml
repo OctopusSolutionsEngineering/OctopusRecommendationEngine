@@ -62,7 +62,7 @@ jobs:
         name: Determine Version
         uses: gittools/actions/gitversion/execute@v4.7.2
         with:
-          overrideConfig: workflow=TrunkBased/preview1
+          configFilePath: GitVersion.yml
       # The zip's top-level folder is "octolint", so it unzips straight into ~/.claude/skills/ (personal)
       # or .claude/skills/ (project).
       - name: Package Claude skill
