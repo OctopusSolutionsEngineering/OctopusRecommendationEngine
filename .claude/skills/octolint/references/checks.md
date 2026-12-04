@@ -115,6 +115,109 @@ credential, permission and exit-code rules as `OctoLintPerpetualApiKeys`.
   level that does the job, and should expire.
 - Message: `The following AI agent API keys have full access. Consider issuing agent keys with a narrower access level:` — lines `API-ABCD... (username, purpose: X, expires YYYY-MM-DD | never expires)`.
 
+### Administrative access (shared definition for the two checks below)
+An account has **administrative access** if its *effective* permissions (all
+teams, built-in and custom roles) include any of the following. Use permissions,
+not team or role names, so renamed teams and custom roles are caught too.
+- **System administrator:** system permission `AdministerSystem`.
+- **System manager-level:** any of the system permissions `ConfigureServer`,
+  `UserEdit`, `UserRoleEdit`, `TeamCreate`, `TeamEdit`, `SpaceCreate`,
+  `SpaceEdit`, `SpaceDelete` (control over users, roles or spaces).
+- **Space admin in space X:** space permission `TeamCreate` or `TeamEdit` in that
+  space. Whoever can edit teams can grant any role, including to themselves, so
+  this is admin in practice. It matches the built-in Space manager role and
+  custom roles that include team editing.
+
+Levels, highest first: **System administrator** > **System manager-level** >
+**Space admin**. An account can match several (a system administrator also has
+`TeamEdit` in every space); report only the highest, and add the space names
+only when the highest level is Space admin.
+
+How to read effective permissions (all GET, all through MCP):
+1. Spaces: `list_spaces`, to get the space IDs (joined with commas) and to map
+   IDs to names in the report.
+2. `execute GET /api/users/{id}/permissions` with `includeSystem=true` **and**
+   `spaces=<comma-separated space IDs>`. Without `spaces`, `SpacePermissions`
+   comes back empty, so every space admin would be missed.
+   - `SystemPermissions`: array of system permission names.
+   - `SpacePermissions`: object keyed by permission name. Each value is an
+     array of `{SpaceId, RestrictedToProjectIds, RestrictedToEnvironmentIds,
+     RestrictedToTenantIds, RestrictedToProjectGroupIds}`. The restriction
+     arrays hold markers such as `projects-all` / `projects-unrelated`, not
+     real IDs. An account is space admin in every `SpaceId` listed under
+     `TeamCreate` or `TeamEdit`, whatever the restriction markers say.
+   - `Teams`: the account's teams (Name, Id, SpaceId). No separate
+     `/teams` call is needed.
+3. Which teams grant the admin rights: the response doesn't say which team
+   gives which permission. For each of the account's teams, read
+   `execute GET /api/teams/{teamId}/scopeduserroles` (works for system and
+   space teams, with no space prefix). Then read just those roles with
+   `execute GET /api/userroles` and `ids=<comma-separated UserRoleIds>`
+   (role → `GrantedSystemPermissions` / `GrantedSpacePermissions`); unfiltered,
+   that endpoint returns every role with full descriptions and is large.
+   List only the teams that grant the **reported (highest) level**. If one team
+   grants several levels (Octopus Administrators gives System administrator
+   *and* Space manager), it is listed once. The built-in `Everyone` team has no
+   roles by default, so it normally drops out.
+
+**Response size:** you can't tell in advance which permission responses will
+be large. A non-admin's is small (a few KB) and comes back inline; an admin's
+is about 57 KB (a system administrator in a 2-space instance), so the harness
+saves it to a file instead. Run these checks in a subagent where possible. For
+each response: if the output was saved to a file, parse that file with a
+one-off script; if it came back inline, read only the fields below. Either
+way, keep only: username, type, highest level, spaces (for space admin) and
+granting teams.
+
+**Line format** (both checks), sorted by username, case-insensitive:
+`Username[ (AI agent)][ (inactive)] - Level[ in Space A, Space B] (teams: Team 1, Team 2)`
+- `(AI agent)` only in `OctoLintAdminServiceAccounts`. In
+  `OctoLintAdminAgentServiceAccounts` every line is an agent, so leave it out.
+- `(inactive)` in both checks, after `(AI agent)` when both apply.
+- `in …` (space names, not IDs) only when the level is Space admin.
+
+Out of scope by design: powerful permissions that don't let an account change
+users, roles, teams, spaces or server settings, such as `BuiltInFeedAdminister`
+in the Build server role. They aren't admin under this definition.
+
+### OctoLintAdminServiceAccounts (skill-only)
+Not in the Octolint binary.
+- Data: `execute GET /api/users` with `isServiceAccount=true`, `take=1000`, and
+  **no** `isActive` filter, so inactive accounts are included too.
+- For each service account, read its effective permissions and flag it if it has
+  administrative access (definition above). Label inactive accounts "(inactive)":
+  their credentials may still exist even if the account is switched off.
+- Report the highest level found, the spaces for space admin, and the teams that
+  grant it. Label accounts with `ServiceAccountType == "Agent"` "(AI agent)";
+  they are also reported by the next check.
+- Why: service accounts are used by automation, so their credentials live in
+  CI systems and scripts and are more exposed than a person's. Admin rights
+  there mean one leaked key compromises the whole instance or space. Give
+  service accounts only the roles their job needs (e.g. Build server, Project
+  deployer), scoped to the projects and environments they work on.
+- Message: `The following service accounts have administrative access. Consider granting them only the roles they need:` — lines in the
+  line format above, e.g.
+  `DataDog - System administrator (teams: Octopus Administrators)`,
+  `ShawnTestAgent (AI agent) - System administrator (teams: Octopus Administrators)`,
+  `Deployer (inactive) - Space admin in Default, Help-Tickets (teams: Space Managers)`.
+
+### OctoLintAdminAgentServiceAccounts (skill-only)
+Not in the Octolint binary. The AI-agent subset of the previous check, reported
+on its own because an autonomous agent with admin rights is the highest-risk case.
+- Data: `execute GET /api/users` with `serviceAccountType=Agent`, `take=1000`
+  (`Agent` is the AI agent value; ordinary service accounts are `Standard`).
+  Reuse the previous check's results when both run.
+- Flag every agent service account with administrative access, same definition
+  and line format as above.
+- Why: an AI agent acts on its own, from prompts and content it reads. With
+  admin rights, a mistaken or manipulated action can change users, roles,
+  spaces or server configuration. Agent accounts should have narrowly scoped
+  roles; keep humans in the loop for anything administrative.
+- OK messages:
+  - no agent service accounts exist: `No AI agent service accounts found`;
+  - agent accounts exist but none is admin: `N AI agent service account(s) checked, none with administrative access`.
+- Message: `The following AI agent service accounts have administrative access. Restrict them to the narrowest roles they need:`
+
 ### OctoLintSharedGitUsername
 `security/octopus_duplicated_git_creds_check.go`
 - Data: projects (raw — `PersistenceSettings` is needed).

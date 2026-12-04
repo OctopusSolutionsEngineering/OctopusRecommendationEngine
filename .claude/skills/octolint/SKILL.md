@@ -1,12 +1,14 @@
 ---
 name: octolint
-description: Audit an Octopus Deploy space for configuration problems and best-practice violations, the same way the Octolint CLI (OctopusRecommendationEngine) does, but using the Octopus MCP server instead of the Go binary. Use when the user asks to lint, audit, health-check, review or "run octolint" against an Octopus space, or asks for recommendations about unused projects/variables/targets/tenants, insecure feeds/K8s targets/webhooks, SHA1 certificates, unrotated accounts, perpetual or full-access AI agent API keys, retention policies, default step names, too many environments or steps, deployments queued too long, or naming conventions (regex checks).
+description: Audit an Octopus Deploy space for configuration problems and best-practice violations, the same way the Octolint CLI (OctopusRecommendationEngine) does, but using the Octopus MCP server instead of the Go binary. Use when the user asks to lint, audit, health-check, review or "run octolint" against an Octopus space, or asks for recommendations about unused projects/variables/targets/tenants, insecure feeds/K8s targets/webhooks, SHA1 certificates, unrotated accounts, perpetual or full-access AI agent API keys, service accounts or AI agent service accounts with administrative access, retention policies, default step names, too many environments or steps, deployments queued too long, or naming conventions (regex checks).
 ---
 
 # Octolint via the Octopus MCP server
 
-This skill reproduces the 31 checks of Octolint (this repository), plus one
-skill-only check (`OctoLintFullAccessAgentKeys`), as a read-only audit driven
+This skill reproduces the 31 checks of Octolint (this repository), plus three
+skill-only security checks (`OctoLintFullAccessAgentKeys`,
+`OctoLintAdminServiceAccounts`, `OctoLintAdminAgentServiceAccounts`), as a
+read-only audit driven
 through the `octopusdeploy` MCP tools and one bundled script for the API-key
 checks MCP can't reach. The per-check logic,
 thresholds and messages are in [references/checks.md](references/checks.md) —
