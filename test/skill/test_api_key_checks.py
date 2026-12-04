@@ -47,8 +47,8 @@ KEYS = {
         # Perpetual with no hint (older keys): identified by key ID. Last used time unknown.
         {"Id": "APIKeys-4", "Purpose": None, "Created": "2020-05-06T00:00:00Z", "Expires": None,
          "IsLastUsedTimestampKnown": False, "LastUsedTimeStamp": "2026-01-01T00:00:00Z"},
-        # Older API shape: hint at the top level.
-        {"Id": "APIKeys-5", "Purpose": "Legacy", "Hint": "API-LEG", "Expires": None},
+        # Older API shape: hint at the top level. A purpose outside the Windows code page.
+        {"Id": "APIKeys-5", "Purpose": "Déploiement デプロイ 🚀", "Hint": "API-LEG", "Expires": None},
     ],
     "Users-5": [
         # AI agent key with full access: flagged by the agent check, not perpetual.
@@ -119,7 +119,7 @@ def clean_env(**extra):
 
 
 def run(*args, env=None):
-    result = subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True, timeout=60,
+    result = subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, encoding="utf-8", timeout=60,
                             env=env if env is not None else clean_env(OCTOPUS_API_KEY=TEST_KEY))
     return result.returncode, result.stdout
 
@@ -230,6 +230,16 @@ class TextOutputTests(ServerTestCase):
         self.assertIn("API-AGF... (agent, purpose: Claude, expires 2027-02-03)", lines)
         self.assertIn("API-AGP... (agent, purpose: Forever agent, never expires)", lines)
         self.assertEqual(lines[-1], "# scanned 5 users; skipped 1: locked (HTTP 403)")
+
+    def test_names_outside_the_windows_code_page(self):
+        # On Windows, piped output otherwise uses the system code page and crashes on these characters.
+        code, out = run("--url", self.url)
+        self.assertEqual(code, 0, out)
+        self.assertIn("API-LEG... (deployer, service account, purpose: Déploiement デプロイ 🚀, created unknown, "
+                      "last used unknown)", out.splitlines())
+        _, checks = self.run_json()
+        legacy = next(f for f in checks[PERPETUAL]["findings"] if f["key"] == "API-LEG...")
+        self.assertEqual(legacy["purpose"], "Déploiement デプロイ 🚀")
 
 
 class ErrorTests(ServerTestCase):

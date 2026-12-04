@@ -44,12 +44,12 @@ def run(projects, *args, stdin=None):
             path = f.name
         try:
             result = subprocess.run([sys.executable, "-I", SCRIPT, path, *args],
-                                    capture_output=True, text=True, timeout=60)
+                                    capture_output=True, encoding="utf-8", timeout=60)
         finally:
             os.unlink(path)
     else:
         result = subprocess.run([sys.executable, "-I", SCRIPT, *args], input=stdin,
-                                capture_output=True, text=True, timeout=60)
+                                capture_output=True, encoding="utf-8", timeout=60)
     return result.returncode, result.stdout
 
 
@@ -203,6 +203,32 @@ class OutputTests(unittest.TestCase):
 
     def test_empty_project_list_is_ok(self):
         self.assertEqual(run_json([])["result"], "OK")
+
+
+class UnicodeTests(unittest.TestCase):
+    """Names in any language must survive a pipe. On Windows, Python otherwise reads and writes piped text in the
+    system code page (such as cp1252), which garbles input and crashes on output."""
+
+    NAMES = ["Déploiement Web", "日本 API", "🚀 Worker"]
+
+    def projects(self):
+        return [project(name, A, B, C) for name in self.NAMES]
+
+    def test_text_output_from_file(self):
+        code, out = run(self.projects())
+        self.assertEqual(code, 0, out)
+        self.assertIn(", ".join(sorted(self.NAMES, key=str.lower)) + " (3 projects", out)
+
+    def test_json_output_from_stdin(self):
+        code, out = run(None, "--json", stdin=json.dumps({"projects": self.projects()}, ensure_ascii=False))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(json.loads(out)["groups"][0]["projects"]), sorted(self.NAMES))
+
+    def test_text_output_from_stdin(self):
+        code, out = run(None, stdin=json.dumps({"projects": self.projects()}, ensure_ascii=False))
+        self.assertEqual(code, 0, out)
+        for name in self.NAMES:
+            self.assertIn(name, out)
 
 
 class BadInputTests(unittest.TestCase):
