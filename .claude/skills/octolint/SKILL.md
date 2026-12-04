@@ -1,0 +1,140 @@
+---
+name: octolint
+description: Audit an Octopus Deploy space for configuration problems and best-practice violations, the same way the Octolint CLI (OctopusRecommendationEngine) does, but using the Octopus MCP server instead of the Go binary. Use when the user asks to lint, audit, health-check, review or "run octolint" against an Octopus space, or asks for recommendations about unused projects/variables/targets/tenants, insecure feeds/K8s targets/webhooks, SHA1 certificates, unrotated accounts, retention policies, default step names, too many environments or steps, deployments queued too long, or naming conventions (regex checks).
+---
+
+# Octolint via the Octopus MCP server
+
+This skill reproduces the 31 checks of Octolint (this repository) as a read-only
+audit driven through the `octopusdeploy` MCP tools. The per-check logic,
+thresholds and messages are in [references/checks.md](references/checks.md) —
+read it before running checks.
+
+## Ground rules
+
+- **Read-only.** Only use curated read tools and `execute` with `method: "GET"`.
+  Never POST/PUT/PATCH/DELETE, never create releases, deploy, or run runbooks.
+  If a finding suggests a fix, describe it; do not apply it.
+- **Prefer `execute` GET for raw data.** Curated tools (`find_deployment_targets`,
+  `list_projects`, ...) return slim summaries that omit fields the checks need
+  (endpoint TLS settings, certificate algorithms, retention policies,
+  persistence settings). Use `execute` against `/api/{spaceId}/...` instead.
+  `execute` `query` values must be **strings** (`{"take": "1000"}`, not `1000`).
+- **Don't leak secrets.** Raw responses can contain webhook URLs with tokens,
+  variable values (including sensitive ones) and credentials metadata. Report
+  resource names and IDs, not values, unless the check needs a value shown
+  (e.g. container image, release template).
+- **Discover endpoints with `grep_llms_txt`** when unsure of a path; never read
+  `octopus://api/llms.txt` directly.
+- **Page everything.** Use `take` = `"1000"` and follow `Links["Page.Next"]`, or
+  honour the scan limits below.
+
+## Step 1 — Resolve inputs
+
+1. Space: if the user didn't name one, call `list_spaces`; use the default space
+   only if there is exactly one obvious choice, otherwise ask. Record both the
+   space **name** (curated tools) and **ID** (`execute` paths).
+2. Options (all optional; same names and defaults as the Octolint CLI):
+   | Option | Default | Used by |
+   |---|---|---|
+   | `onlyTests` / `skipTests` | all | check selection (comma-separated IDs) |
+   | `maxEnvironments` | 10 | OctoLintEnvironmentCount |
+   | `maxDaysSinceLastTask` | 30 | OctoLintUnusedProjects, OctoLintUnusedTenants |
+   | per-check scan limits (`maxUnusedVariablesProjects`, ...) | 100 | cap on projects/targets/tenants scanned; 0 = all |
+   | `excludeProjects`, `excludeProjectsRegex`, `excludeProjectsExcept` | none | project filtering for project-based checks |
+   | `variableNameRegex`, `targetNameRegex`, `targetRoleRegex`, `lifecycleNameRegex`, `projectReleaseTemplateRegex`, `projectStepWorkerPoolRegex`, `containerImageRegex` | empty | naming checks — **skip the check when its regex is empty** |
+   If the repo has an `octolint.yaml`, read it for these values.
+3. Tell the user the scope (space, checks, limits) in one line, then start.
+
+## Step 2 — Gather shared data once
+
+Fetch these once and reuse them across checks (only the ones the selected
+checks need):
+
+| Data | Call |
+|---|---|
+| Projects (full) | `execute GET /api/{spaceId}/projects?take=1000` |
+| Project groups | `execute GET /api/{spaceId}/projectgroups/all` |
+| Environments | `execute GET /api/{spaceId}/environments?take=1000` |
+| Lifecycles | `execute GET /api/{spaceId}/lifecycles?take=1000` |
+| Channels | `execute GET /api/{spaceId}/channels?take=1000` |
+| Deployment targets | `execute GET /api/{spaceId}/machines?take=1000` |
+| Workers | `execute GET /api/{spaceId}/workers?take=1000` |
+| Worker pools | `execute GET /api/{spaceId}/workerpools/all` |
+| Tenants | `execute GET /api/{spaceId}/tenants?take=1000` |
+| Accounts | `execute GET /api/{spaceId}/accounts/all` |
+| Certificates | `execute GET /api/{spaceId}/certificates?take=1000` |
+| Feeds | `execute GET /api/{spaceId}/feeds?take=1000` |
+| Runbooks | `execute GET /api/{spaceId}/runbooks?take=1000` |
+| Subscriptions | `execute GET /api/{spaceId}/subscriptions/all` |
+
+Apply the project filters (`excludeProjects*`) and the per-check scan limit
+before per-project work. Skip disabled projects where the check says so.
+
+Per-project data is cheapest fetched **in bulk**, not one call per project:
+
+| Data | Bulk call |
+|---|---|
+| Deployment processes (DB projects) | `execute GET /api/{spaceId}/deploymentprocesses` with `ids=<comma-separated DeploymentProcessIds>` |
+| Project variable sets (DB projects) | `execute GET /api/{spaceId}/variables/all` with `ids=<comma-separated VariableSetIds>` |
+| Runbook processes | `execute GET /api/{spaceId}/runbookProcesses?take=1000` |
+| Recent tasks (unused projects/tenants) | `execute GET /api/tasks` with `spaces={spaceId}`, `take=1000`, paging back until older than the window; group by `ProjectId` / `TenantId` |
+| Recent events (admin deployments, queue time) | one `find_events` over the whole window, grouped by project |
+
+Version-controlled projects (`IsVersionControlled`) are the exception: fetch
+their process and variables one by one at the default branch, using the plain
+branch name (`main`, not `refs/heads/main`).
+
+### Delegating
+
+For more than ~20 projects, split the checks across parallel subagents
+(security / infrastructure & org / project processes / duplicated variables /
+unused variables split by project name). This keeps raw JSON out of the main
+context. Give each subagent:
+- the space name and ID, and the paths of this file and `references/checks.md`;
+- the read-only and no-secrets rules above, word for word;
+- the instruction to return only findings in Octolint format, plus one line per
+  check on anything uncertain;
+- the instruction to **delete any working files it wrote** (scripts, cached
+  JSON) before reporting, because they may hold variable values.
+
+When they finish, check the scratchpad yourself and delete anything left.
+
+## Step 3 — Run the checks
+
+Run each selected check exactly as specified in
+[references/checks.md](references/checks.md), grouped as Octolint does:
+Security → Organization → Performance → Naming.
+
+If a call fails for one item (404, permission), skip that item and continue,
+like Octolint's permissive error handler; if a whole check cannot run, report it
+as **Error** with the reason. `OctoLintPerpetualApiKeys` always reports as
+**Not supported**: the MCP server denylists the API-key endpoints.
+
+## Step 4 — Verify, then report
+
+Before reporting, re-check the most serious security findings with a narrow,
+values-free query (for example, fetch only `Type` / `IsSensitive` for the
+variables involved). Report anything confirmed under a **Fix first** heading
+above the per-check blocks.
+
+Also report things the checks reveal but don't test for. The main one: the
+duplicated-variables check only compares `String` variables, so any
+password/secret/token/key-named variable that shows up there is stored in
+plain text, not as Sensitive.
+
+Output in Octolint's format, one block per check that is not OK:
+
+```
+[CheckId] Message:
+item 1
+item 2
+```
+
+Then a summary table: check ID, category, result (OK / Warning / Error / Not
+supported / Skipped — no regex), finding count. Put warnings first, then errors,
+then OK. Note any scan limits that truncated the scan (for example "scanned 100
+of 312 projects"), and carry over each check's caveats (unused-variable
+detection is naive text search and has false positives).
+
+Offer, in one line, to save the full report as a file or artifact.

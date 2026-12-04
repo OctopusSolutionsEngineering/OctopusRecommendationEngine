@@ -1,0 +1,305 @@
+# Octolint checks — MCP implementation reference
+
+Each entry: **ID** · category · source file · data · logic · message on failure.
+`{sid}` = space ID. "Projects" means the filtered, limit-capped project list.
+All `execute` calls are `GET`; query values are strings.
+
+Shared helpers (from `internal/checks/special_variables.go` and `default_steps.go`):
+
+- **Ignore variable** if its name is `OctopusPrintVariables` or
+  `OctopusPrintEvaluatedVariables`, or contains `:` (JSON substitution) or `[`
+  (indexed/group variable).
+- **Default step names**: Run a Script, Run an Azure Script, Run an AWS CLI
+  Script, Run gcloud in a Script, Deploy an Azure Resource Manager template, Run
+  a Service Fabric SDK PowerShell Script, Run a kubectl CLI Script, Deploy a
+  Package, Deploy to IIS, Deploy a Windows Service, Deploy an Azure Web App (Web
+  Deploy), Deploy a Service Fabric App, Deploy an Azure Cloud Service, Upload a
+  package to an AWS S3 bucket, Deploy to NGINX, Transfer a Package, Deploy Java
+  Archive, Deploy a VHD, Deploy Amazon ECS Service, Update Amazon ECS Service,
+  Deploy an AWS CloudFormation template, Apply an AWS CloudFormation Change Set,
+  Delete an AWS CloudFormation stack, Deploy a Bicep template, Deploy an Azure
+  App Service, Import Certificate, Deploy a certificate to Tomcat, Configure
+  certificate for WildFly or EAP, Deploy a keystore to the filesystem, Create a
+  Docker Network, Run a Docker Container, Stop a Docker Resource, Deploy to
+  Tomcat via Manager, Start/Stop App in Tomcat, Deploy to WildFly or EAP,
+  Enable/Disable deployment in WildFly or EAP, Deploy raw Kubernetes YAML,
+  Kustomize, Upgrade a Helm Chart, Deploy Kubernetes containers, Deploy
+  Kubernetes config map resource, Deploy Kubernetes ingress resource, Deploy
+  Kubernetes secret resource, Apply a Terraform template, Destroy Terraform
+  resources, Plan to apply a Terraform template, Plan a Terraform destroy, Send
+  an Email, Health Check, Manual Intervention Required, Deploy a Release, Jira
+  Service Desk Change Request.
+- **Deployment process for a project**: `get_deployment_process` with
+  `projectId` and `includeDetails: true`. For a version-controlled project
+  (`IsVersionControlled`), pass `branchName` = the project's
+  `PersistenceSettings.DefaultBranch`. If the project has no process (404),
+  treat it as zero steps.
+
+---
+
+## Security
+
+### OctoLintUnrotatedAccounts
+`security/octopus_unrotated_accounts_check.go`
+- Data: accounts.
+- Skip accounts of type `AmazonWebServicesOidcAccount` and `AzureOidc`.
+- For each other account: `find_events` with `regardingAny: [accountId]`,
+  `from` = now − 90 days, `excludeDifference: true`. Flag the account if no event
+  has category `Modified` and lists the account in `RelatedDocumentIds`.
+- Caveat: `GenericOidcAccount` is **not** excluded by Octolint, but it holds no
+  secret to rotate. Flag it as Octolint does, then label it "(OIDC — no secret)".
+- Message: `The following accounts have not been updated in 90 days:`
+
+### OctoLintDeploymentQueuedByAdmin
+`security/octopus_deployment_queued_by_admin.go`
+- Admin teams: `execute GET /api/teams` with `partialName` = each of
+  `Octopus Administrators`, `Space Managers`, `Octopus Managers`,
+  `includeSystem=true`, `take=1`, **and** `spaces={sid}`. Without `spaces`, the
+  space-level "Space Managers" team is not returned (Octolint has this gap too).
+  Collect `MemberUserIds`.
+- Bulk alternative: one `find_events` for `DeploymentQueued` over the 3-month
+  window, grouped by project (keep ≤ 100 per project). Match admins by the
+  event's `UserId` against `MemberUserIds`, with no per-username lookup.
+- Per project (limit `maxDeploymentsByAdminProjects`): `find_events` with
+  `eventCategories: ["DeploymentQueued"]`, `projects: [id]`, `from` = now − 3
+  months, `take: 100`, `excludeDifference: true`. Ignore events whose
+  `Username` is `system`. Resolve each username (`execute GET /api/users`
+  `filter=<username>`, `take=1`); if the user is in an admin team, record it.
+- Message: `The following projects were deployed by admins. Consider creating a limited user account to perform deployments:` — lines `Project (user1,user2)`.
+
+### OctoLintPerpetualApiKeys
+`security/octopus_perpetual_api_keys_check.go`
+- **Not supported via MCP.** Octolint lists `/api/users/{id}/apikeys` and flags
+  keys with no `Expires` (excluding user `guest`). The MCP server's `execute`
+  tool denylists API-key endpoints (`sensitivePath`). Report as *Not supported*
+  and suggest running the Octolint binary or checking in the Octopus portal.
+
+### OctoLintSharedGitUsername
+`security/octopus_duplicated_git_creds_check.go`
+- Data: projects (raw — `PersistenceSettings` is needed).
+- For projects where `PersistenceSettings.Type == "VersionControlled"` and
+  `PersistenceSettings.Credentials.Type == "UsernamePassword"` with a non-null
+  `Username`, group by username. Flag usernames used by more than one project.
+- Message: `The following Git usernames have been reused across the following projects:` — lines `username (Project A, Project B)`.
+
+### OctoLintInsecureK8sTargets
+`security/octopus_insecure_k8s_check.go`
+- Data: machines (limit `maxInsecureK8sTargets`).
+- For targets with `Endpoint.CommunicationStyle == "Kubernetes"`: flag if
+  `Endpoint.SkipTlsVerification` is true or `Endpoint.ClusterUrl` starts with
+  `http://`.
+- Disabled targets are not skipped. Kubernetes agent targets
+  (`KubernetesTentacle`) are out of scope; mention in one line that they aren't
+  covered.
+- Message: `The following Kubernetes targets skip TLS validation or use an insecure HTTP endpoint:`
+
+### OctoLintInsecureFeedsTargets
+`security/octopus_insecure_feeds_check.go`
+- Data: feeds.
+- For `FeedType` in ArtifactoryGeneric, NuGet, Maven, Helm, GitHub, Docker: flag
+  if `FeedUri` starts with `http://`.
+- Message: `The following feeds use an insecure HTTP endpoint:`
+
+### OctoLintInsecureWebhookUrls
+`security/octopus_insecure_subscriptions_check.go`
+- Data: subscriptions.
+- Flag subscriptions where `EventNotificationSubscription.WebhookURI` starts
+  with `http://`. Report subscription **names only** — webhook URLs often carry
+  secrets in the query string (e.g. `?code=`), so never echo them.
+- Message: `The following subscriptions use an insecure HTTP webhook URL:`
+
+### OctoLintSha1Certificates
+`security/octopus_sha1_certificates_check.go`
+- Server certificate: `execute GET /api/configuration/certificates/certificate-global`;
+  flag `Global: <Name>` if `SignatureAlgorithm == "sha1RSA"`.
+- Machines and workers (limit `maxSha1CertificatesMachines`): for endpoints with
+  `CommunicationStyle` `TentaclePassive` or `TentacleActive`, flag if
+  `Endpoint.CertificateSignatureAlgorithm == "sha1RSA"`.
+- Sort by type then name. Message: `The following resources use a SHA1 certificate:` — lines `Target: name`, `Worker: name`, `Global: name`.
+
+---
+
+## Organization
+
+### OctoLintEnvironmentCount
+`organization/octopus_environment_count_check.go`
+- Flag if environment count > `maxEnvironments` (default 10).
+- Message: `The recommended maximum number of environments is N. You have at least M` · link https://octopus.com/docs/getting-started/best-practices/environments-and-deployment-targets-and-roles#environments
+
+### OctoLintDefaultProjectGroupChildCount
+`organization/octopus_default_project_group_count.go`
+- Find the project group named `Default Project Group` (OK if missing). Count its
+  projects (`execute GET /api/{sid}/projectgroups/{id}/projects`, `take=1000`).
+- Flag if > 10. Message: `The default project group contains N projects. You may want to organize these projects into additional project groups.`
+
+### OctoLintEmptyProject
+`organization/octopus_empty_project_check.go`
+- Data: projects, runbooks.
+- Flag projects with zero runbooks (`runbook.ProjectId == project.Id`) **and**
+  zero deployment process steps.
+- Message: `The following projects have no runbooks and no deployment process:`
+
+### OctoLintUnusedVariables
+`organization/octopus_unused_variables_check.go`
+- Per project (limit `maxUnusedVariablesProjects`):
+  - Variables: `execute GET /api/{sid}/variables/{project.VariableSetId}` (project
+    variables only — not library sets). For version-controlled projects use
+    `get_variables` with `gitRef` = default branch.
+  - Steps: the deployment process; for **non**-version-controlled projects also
+    every runbook's process (`execute GET /api/{sid}/runbookProcesses/{runbook.RunbookProcessId}`,
+    or all at once with `runbookProcesses?take=1000`).
+  - Sensitive action properties come back as objects, not strings; skip them
+    in the text search.
+  - Label likely false positives in the report: projects whose steps pull
+    templates from Git or charts (Kustomize, Helm, raw YAML from repo), where
+    substitution happens inside files the check can't see; `Octopus.*` /
+    `OctopusBypassDeploymentMutex` style system variables that Octopus reads
+    itself; and runbook-only variables in version-controlled projects (their
+    runbooks are not scanned).
+  - For each variable not ignored: it is *used* if its name appears as a
+    substring in any action property value, any package `FeedId` or `PackageId`,
+    equals an action's `WorkerPoolVariable`, or appears in the value of any
+    variable in the same set. Otherwise flag `Project: VariableName`.
+- Message: `The following variables may be unused (note there are edge cases that may use these variables that can't be detected, so double check these before deleting them):`
+
+### OctoLintDuplicatedVariables
+`organization/octopus_duplicated_variables_check.go`
+- Per project (limit `maxDuplicateVariableProjects`): project variable set.
+- Bulk: `execute GET /api/{sid}/variables/all` with `ids=<VariableSetIds>`.
+- Side finding (report under **Fix first**): any matched variable whose name
+  looks like a secret (password, secret, token, key, apikey) is a plain-text
+  `String`, not Sensitive. Confirm with a values-free `Type`/`IsSensitive` read.
+- Skip variables whose value is empty, whose `Type != "String"`, whose name is a
+  special variable, whose value is `true/false/yes/no` (case-insensitive) or an
+  integer.
+- For each pair of different projects, flag variables with **equal values**
+  (names may differ). Stop at `maxDuplicateVariables` (default 100; 0 = all).
+- Message: `The following variables are duplicated between projects. Consider moving these into library variable sets:` — lines `ProjA/Var1 == ProjB/Var2`.
+
+### OctoLintTooManySteps
+`organization/octopus_project_too_many_steps_check.go`
+- Flag projects whose deployment process has ≥ 20 steps.
+- Message: `The following projects have 20 or more steps:`
+
+### OctoRecLifecycleRetention
+`organization/octopus_lifecycle_retention_policy_check.go`
+- Data: lifecycles. Flag a lifecycle if `ReleaseRetentionPolicy.ShouldKeepForever`
+  or `TentacleRetentionPolicy.ShouldKeepForever` is true, on the lifecycle or on
+  any phase (null phase policies = inherit, not flagged).
+- Caveat to report: on newer servers a policy with `Strategy: "Default"` inherits
+  the space default, so `ShouldKeepForever` there may not reflect the effective
+  policy. Mark such hits "(inherits space default — verify)".
+- Message: `The following lifecycles have retention policies that keep releases or files forever:`
+
+### OctoLintUnusedTargets
+`organization/octopus_unused_targets_check.go`
+- Per target (limit `maxUnusedTargets`): `execute GET /api/{sid}/machines/{id}/tasks`
+  with `type=Deployment`. Flag if no task has `CompletedTime` within 30 days.
+  Tasks come back newest first, so `take=1` is enough. Disabled targets are not
+  skipped; label them "(disabled)", and label targets with no deployment tasks
+  at all "(never deployed)".
+- Message: `The following targets have not performed a deployment in 30 days:`
+
+### OctoLintProjectSpecificEnvs
+`organization/octopus_project_specific_environment_check.go`
+- Data: projects, lifecycles, environments, channels.
+- For each project collect environment IDs from its lifecycle's phases
+  (`AutomaticDeploymentTargets` + `OptionalDeploymentTargets`; a lifecycle with
+  no phases means **all** environments) plus the lifecycles of its channels.
+- Count distinct projects per environment; flag environments used by exactly one
+  project. Message: `The following environments are used by a single project:` — lines `EnvName (Project)`.
+
+### OctoLintDirectTenantReferences
+`organization/octopus_tenants_instead_of_tags_check.go`
+- Data: tenants, accounts, certificates, machines (limits
+  `maxTenantTagsTenants`, `maxTenantTagsTargets`).
+- For each account/certificate/target with
+  `TenantedDeploymentParticipation == "TenantedOrUntenanted"` and more than one
+  `TenantIds`: sort the IDs into a key. Flag keys that occur more than once.
+- Message: `The following groups of tenants have been directly referenced more than once, and may be better grouped as tenant tags:` — lines `TenantA, TenantB (Account - X, Target - Y)`.
+
+### OctoLintProjectGroupsWithExclusiveEnvironments
+`organization/octopus_project_group_with_exclusive_environments.go`
+- For each project group with 2+ projects: build each project's sorted
+  environment list from its default lifecycle's phases. If, for some project,
+  none of its environments appear in any later project's list, flag the group.
+- Message: `The following project groups contain projects with mutually exclusive environments in their default lifecycle:`
+
+### OctoLintUnhealthyTargets
+`organization/octopus_unhealthy_target_count.go`
+- For targets with `HealthStatus == "Unhealthy"` (limit `maxUnhealthyTargets`):
+  `find_events` with `regarding: [machineId]`, `eventCategories: ["MachineHealthy"]`,
+  `from` = now − 30 days. Flag if none.
+- Message: `The following targets have not been healthy in the last 30 days:`
+
+### OctoLintUnusedProjects
+`organization/octopus_unused_projects_check.go`
+- Per non-disabled project (limit `maxUnusedProjects`): `execute GET /api/tasks`
+  with `project=<id>`, `spaces=<sid>`, `take=100`. Flag if no task has
+  `StartTime` within `maxDaysSinceLastTask` days.
+- Bulk alternative (also for UnusedTenants): page `execute GET /api/tasks` with
+  `spaces=<sid>`, `take=1000` until `QueueTime` is older than the window, then
+  group by `ProjectId` / `TenantId`.
+- Message: `The following projects have not had any tasks in N days:`
+
+### OctoLintUnusedTenants
+`organization/octopus_unused_tenants_check.go`
+- Same as above per non-disabled tenant, with `tenant=<id>` (limit `maxUnusedTenants`).
+- Message: `The following tenants have not had any tasks in N days:`
+
+---
+
+## Performance
+
+### OctoLintDeploymentQueuedTime
+`performance/octopus_deployment_queued_time_check.go`
+- `find_events` with `eventCategories: ["DeploymentQueued","DeploymentStarted"]`,
+  `take: maxDeploymentTasks` (default 100), `excludeDifference: true`.
+- Match queued/started events by the `Deployments-*` ID in `RelatedDocumentIds`.
+  Queue time = started − queued, or now − queued if not started. Collect those > 1
+  minute.
+- **Warning only if 10 or more**; otherwise OK (still list them).
+- Label deployments with no `DeploymentStarted` event "(never started — likely
+  blocked by a policy, precondition or approval, not queue pressure)". Octolint
+  counts them as now − queued, which overstates queue time.
+- Project and release IDs can be read from the event's `RelatedDocumentIds`
+  instead of fetching each deployment.
+- Message: `Found N deployments that were queued for longer than 1 minutes. Consider increasing the task cap or adding a HA node to reduce task queue times:` — lines `<server>/app#/{sid}/projects/{projectId}/deployments/releases/{releaseId}/deployments/{deploymentId} (<queued at> <minutes>m)` (deployment via `execute GET /api/{sid}/deployments/{id}`).
+
+---
+
+## Naming (each skipped when its regex option is empty)
+
+### OctoLintProjectContainerImageName — `containerImageRegex`
+Per project: every action with a non-empty `Container.Image` that doesn't match →
+`Project/Action: image`. Message: `The following project actions do not match the regex R:`
+
+### OctoLintInvalidVariableNames — `variableNameRegex`
+Per project: project variables (not ignored) whose names don't match →
+`Project: Var`. Message: `The following variables do not match the regex R:`
+(Octolint runs this one even with an empty regex, which matches everything —
+treat empty as skip.)
+
+### OctoLintInvalidTargetNames — `targetNameRegex`
+Targets whose names don't match. Message: `The following target names do not match the regex R:`
+
+### OctoLintInvalidTargetRoles — `targetRoleRegex`
+Per target, roles that don't match → `Target - role1,role2`.
+Message: `The following target roles do not match the regex R:`
+
+### OctoLintProjectReleaseTemplate — `projectReleaseTemplateRegex`
+Projects whose `VersioningStrategy.Template` doesn't match → `Project - template`.
+Message: `The following project release templates do not match the regex R:`
+
+### OctoLintProjectWorkerPool — `projectStepWorkerPoolRegex`
+Per action, skipping actions with a `WorkerPoolVariable`: if `WorkerPoolId` is
+empty and the space's single default pool (`IsDefault`) doesn't match →
+`Project/Action: Pool (default)`; otherwise resolve the pool name and flag if it
+doesn't match. Message: `The following project actions use worker pools that do not match the regex R:`
+
+### OctoLintInvalidLifecycleNames — `lifecycleNameRegex`
+Lifecycles whose names don't match. Message: `The following lifecycle names do not match the regex R:`
+
+### OctoLintProjectDefaultStepNames — no regex, always runs
+Per project: actions whose `Name` is in the default step names list →
+`Project/Action`. Message: `The following project actions use the default step names:`
