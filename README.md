@@ -49,6 +49,13 @@ docker run -t --rm \
     -space #{Octopus.Space.Id}
 ```
 
+## Claude Code skill
+
+Each release also includes `octolint_claude_skill.zip`, a Claude Code skill that runs the same
+checks through the Octopus MCP server instead of the binary, plus a few skill-only checks. Unzip it into `~/.claude/skills/` (all your projects) or a
+project's `.claude/skills/` folder, then ask Claude to "run octolint" against your space. The skill's
+source is in [.claude/skills/octolint](.claude/skills/octolint).
+
 ## Configuration files and environment variables
 
 All program arguments can be defined as environment variables with the prefix `OCTOLINT_` or in a YAML file called

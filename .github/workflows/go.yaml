@@ -231,7 +231,12 @@ jobs:
       - run: |
           zip -r octolint_macos_arm64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_amd64_azure 
           zip -r octolint_macos_amd64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_arm64_azure -x octolint_macos_arm64_azure.zip
-        working-directory: functions        
+        working-directory: functions
+      # Package the Claude Code skill. The zip's top-level folder is "octolint", so it
+      # unzips straight into ~/.claude/skills/ (personal) or .claude/skills/ (project).
+      - name: Package Claude skill
+        run: zip -r ../../octolint_claude_skill.zip octolint -x '*/__pycache__/*' '*.pyc'
+        working-directory: .claude/skills
       - id: create_release
         uses: "marvinpinto/action-automatic-releases@latest"
         with:
@@ -302,7 +307,16 @@ jobs:
           upload_url: ${{ steps.create_release.outputs.upload_url }}
           asset_path: functions/octolint_windows_amd64_azure.exe
           asset_name: octolint_windows_amd64_azure.exe
-          asset_content_type: application/octet-stream                              
+          asset_content_type: application/octet-stream
+      - name: Upload Claude Skill Release Asset
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: octolint_claude_skill.zip
+          asset_name: octolint_claude_skill.zip
+          asset_content_type: application/zip
       - name: Push packages to Octopus Deploy
         if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
         uses: OctopusDeploy/push-package-action@v3
