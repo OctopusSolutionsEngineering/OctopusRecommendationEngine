@@ -1,5 +1,5 @@
 terraform {
   required_providers {
-    octopusdeploy = { source = "OctopusDeployLabs/octopusdeploy", version = "0.30.4" }
+    octopusdeploy = { source = "OctopusDeploy/octopusdeploy", version = "1.22.1" }
   }
 }
