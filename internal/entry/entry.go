@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client/ratelimit"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/resources"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/spaces"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
@@ -155,15 +156,20 @@ func createHttpClient(octolintConfig *config.OctolintConfig) (*http.Client, erro
 			"X_REDIRECTION_SERVICE_API_KEY": octolintConfig.RedirectorServiceApiKey,
 		}
 
-		return &http.Client{
-			Transport: &client_wrapper.HeaderRoundTripper{
-				Transport: http.DefaultTransport,
-				Headers:   headers,
-			},
-		}, nil
+		return newRateLimitedHttpClient(&client_wrapper.HeaderRoundTripper{
+			Transport: http.DefaultTransport,
+			Headers:   headers,
+		}), nil
 	}
 
-	return &http.Client{}, nil
+	return newRateLimitedHttpClient(nil), nil
+}
+
+// newRateLimitedHttpClient returns an HTTP client that obeys Octopus Server's rate limits: it paces requests
+// using the server's rate limit headers and retries requests rejected with 429 Too Many Requests.
+// A nil base uses http.DefaultTransport.
+func newRateLimitedHttpClient(base http.RoundTripper) *http.Client {
+	return &http.Client{Transport: ratelimit.NewTransport(base, ratelimit.DefaultOptions())}
 }
 
 func createClientApiKey(httpClient *http.Client, apiURL *url.URL, spaceId string, apiKey string) (*client.Client, error) {
@@ -207,7 +213,7 @@ func lookupSpaceAsName(octopusUrl string, spaceName string, apiKey string, acces
 		req.Header.Set("Authorization", "Bearer "+accessToken)
 	}
 
-	res, err := http.DefaultClient.Do(req)
+	res, err := newRateLimitedHttpClient(nil).Do(req)
 
 	if err != nil {
 		return "", err
