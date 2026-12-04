@@ -111,6 +111,12 @@ def similarity(a, b):
 
 
 def main():
+    # Always read and write UTF-8. With a pipe (as when an assistant runs this script),
+    # Windows otherwise uses the system code page, which garbles project names on the
+    # way in and can't hold every name on the way out.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("file", nargs="?", help="signature JSON file (default: stdin)")
     parser.add_argument("--threshold", type=float, default=0.8,

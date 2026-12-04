@@ -1,0 +1,8 @@
+# Versioning for both builds (skill.yaml and go-binary.yaml).
+# Trunk-based: every commit on main, including each commit a pull request merges, bumps the patch number,
+# and main's builds get a plain version (1.0.327). Other branches and pull requests get a pre-release
+# version (1.0.327-my-branch.1).
+workflow: TrunkBased/preview1
+branches:
+  main:
+    deployment-mode: ContinuousDeployment
