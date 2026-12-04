@@ -42,12 +42,15 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
 ### OctoLintUnrotatedAccounts
 `security/octopus_unrotated_accounts_check.go`
 - Data: accounts.
-- Skip accounts of type `AmazonWebServicesOidcAccount` and `AzureOidc`.
+- Skip **all OIDC account types**: they use short-lived federated tokens and
+  hold no long-lived secret to rotate. That means any `AccountType` containing
+  `Oidc` (case-insensitive), currently `AmazonWebServicesOidcAccount`,
+  `AzureOidc` and `GenericOidcAccount`, so new OIDC types are covered too.
+  (The Octolint binary skips only the AWS and Azure OIDC types; this skill
+  deliberately also skips `GenericOidcAccount`.)
 - For each other account: `find_events` with `regardingAny: [accountId]`,
   `from` = now − 90 days, `excludeDifference: true`. Flag the account if no event
   has category `Modified` and lists the account in `RelatedDocumentIds`.
-- Caveat: `GenericOidcAccount` is **not** excluded by Octolint, but it holds no
-  secret to rotate. Flag it as Octolint does, then label it "(OIDC — no secret)".
 - Message: `The following accounts have not been updated in 90 days:`
 
 ### OctoLintDeploymentQueuedByAdmin
