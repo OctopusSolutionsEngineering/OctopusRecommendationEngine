@@ -51,10 +51,22 @@ docker run -t --rm \
 
 ## Claude Code skill
 
-Each release also includes `octolint_claude_skill.zip`, a Claude Code skill that runs the same
-checks through the Octopus MCP server instead of the binary, plus a few skill-only checks. Unzip it into `~/.claude/skills/` (all your projects) or a
+`octolint_claude_skill.zip` is a Claude Code skill that runs the same checks through the Octopus MCP
+server instead of the binary, plus a few skill-only checks. Download it from the latest "Claude Skill"
+release (tags starting `skill-`). Unzip it into `~/.claude/skills/` (all your projects) or a
 project's `.claude/skills/` folder, then ask Claude to "run octolint" against your space. The skill's
 source is in [.claude/skills/octolint](.claude/skills/octolint).
+
+### Builds
+
+* **Claude Skill Build** (`.github/workflows/skill.yaml`) runs on every push and pull request. It tests the
+  skill's bundled scripts, then publishes `octolint_claude_skill.zip` to a GitHub Release.
+  * Unit tests: `python -m unittest discover -s test/skill -p "test_*.py"`
+  * Integration tests, against a temporary Octopus server in Docker (needs the `LICENSE` environment variable
+    set to a base64 encoded Octopus license): `go test -tags skill ./test/skill/...`
+* **Go Binary Build** (`.github/workflows/go-binary.yaml`) builds, tests and releases the Go binary, the Azure
+  Functions package and the Docker images. The binary is deprecated in favour of the skill, so this build only
+  runs when started manually.
 
 ## Configuration files and environment variables
 

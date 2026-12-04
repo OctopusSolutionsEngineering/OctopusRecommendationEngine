@@ -1,0 +1,84 @@
+# Tests the octolint Claude skill's bundled scripts and publishes the skill as a GitHub Release asset.
+# The Go binary has its own, manually run workflow (go-binary.yaml).
+name: Claude Skill Build
+'on':
+  workflow_dispatch: {}
+  push: {}
+  pull_request: {}
+jobs:
+  unit-tests:
+    name: Script unit tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The skill runs the scripts on the user's machine, so test the oldest supported Python and the
+        # latest, on Linux and Windows.
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.10', '3.x']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run unit tests
+        run: python -m unittest discover -s test/skill -p "test_*.py" -v
+
+  integration-tests:
+    name: Script integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      # Starts a temporary SQL Server and Octopus Server with the same test framework as the Go checks' tests,
+      # then runs the scripts against it.
+      - name: Run integration tests
+        env:
+          # A base64 encoded Octopus license, passed to the Octopus docker image.
+          LICENSE: ${{ secrets.LICENSE }}
+          SKILLTESTPYTHON: python
+          OCTOTESTRETRYCOUNT: 3
+          TESTCONTAINERS_RYUK_DISABLED: true
+        run: go test -tags skill -timeout 0 -v ./test/skill/...
+
+  release:
+    name: Release
+    needs: [ unit-tests, integration-tests ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: '0'
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v4.7.2
+        with:
+          versionSpec: 6.x
+      - id: determine_version
+        name: Determine Version
+        uses: gittools/actions/gitversion/execute@v4.7.2
+        with:
+          configFilePath: GitVersion.yml
+      # The zip's top-level folder is "octolint", so it unzips straight into ~/.claude/skills/ (personal)
+      # or .claude/skills/ (project).
+      - name: Package Claude skill
+        run: zip -r ../../octolint_claude_skill.zip octolint -x '*/__pycache__/*' '*.pyc'
+        working-directory: .claude/skills
+      # The "skill-" tag prefix keeps these releases apart from the Go binary's.
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: skill-${{ steps.determine_version.outputs.semVer }}+run${{ github.run_number }}-attempt${{ github.run_attempt }}
+          name: Claude Skill ${{ steps.determine_version.outputs.semVer }} Run ${{ github.run_number }} Attempt ${{ github.run_attempt }}
+          target_commitish: ${{ github.sha }}
+          draft: ${{ github.ref == 'refs/heads/main' && 'false' || 'true' }}
+          prerelease: ${{ github.ref == 'refs/heads/main' && 'false' || 'true' }}
+          make_latest: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          fail_on_unmatched_files: true
+          files: octolint_claude_skill.zip
+permissions:
+  contents: write

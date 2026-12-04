@@ -93,6 +93,11 @@ def label(key):
 
 
 def main():
+    # Always write UTF-8. When output goes to a pipe (as when an assistant runs this
+    # script), Windows otherwise uses the system code page, which can't hold every
+    # user name or key purpose.
+    sys.stdout.reconfigure(encoding="utf-8")
+
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--url", help="Octopus server URL, e.g. https://example.octopus.app")
     parser.add_argument("--checks", default=",".join(ALL_CHECKS),
