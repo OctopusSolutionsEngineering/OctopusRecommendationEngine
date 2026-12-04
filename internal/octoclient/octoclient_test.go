@@ -1,4 +1,4 @@
-package entry
+package octoclient
 
 import (
 	"net/http"
@@ -21,7 +21,7 @@ func TestRateLimitedHttpClientRetries429(t *testing.T) {
 	}))
 	defer server.Close()
 
-	res, err := newRateLimitedHttpClient(nil).Get(server.URL + "/api")
+	res, err := NewRateLimitedHttpClient(nil).Get(server.URL + "/api")
 	if err != nil {
 		t.Fatal(err)
 	}
