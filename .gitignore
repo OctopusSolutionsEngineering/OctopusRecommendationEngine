@@ -24,6 +24,8 @@ tflog.txt
 
 octolint
 octolint-azure
+# Keep the Claude skill folder, which shares the binary's name
+!.claude/skills/octolint/
 
 results.xml
 
