@@ -15,14 +15,16 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/checkout@v4
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
 
       - name: Download JUnit Summary from Previous Workflow
         id: download-artifact
-        uses: dawidd6/action-download-artifact@v4
+        uses: dawidd6/action-download-artifact@v28
         with:
           workflow_conclusion: success
           name: junit-test-summary
@@ -31,14 +33,14 @@ jobs:
 
       - name: Split integration tests
         id: test_split
-        uses: hashicorp-forge/go-test-split-action@v2.0.0
+        uses: hashicorp-forge/go-test-split-action@v2.0.4
         with:
           index: ${{ matrix.index }}
           total: ${{ matrix.parallel }}
           junit-summary: ./junit-test-summary.xml
 
       - name: Install Terraform
-        uses: hashicorp/setup-terraform@v2
+        uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
 
@@ -76,7 +78,7 @@ jobs:
           ./bin/gotestsum --junitfile node-summary.xml --format short-verbose -- -run "${{ steps.test_split.outputs.run }}" -timeout 0 ./...
 
       - name: Upload test artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-test-summary-${{ matrix.index }}
           path: node-summary.xml
@@ -88,14 +90,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v3
+      - uses: actions/setup-node@v7
         with:
-          node-version: 16
+          node-version: 24
 
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
 
       - name: Install junit-report-merger
         run: npm install -g junit-report-merger
@@ -115,13 +117,13 @@ jobs:
           "junit-test-summary-9/*.xml"
 
       - name: Upload test artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-test-summary
           path: ./junit-test-summary.xml
 
       - name: Report
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v3
         with:
           name: Go Tests
           path: junit-test-summary.xml
@@ -132,38 +134,40 @@ jobs:
     needs: [ tests-combine-summaries ]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: '0'
       # The service account's OIDC identity only trusts main, and only the main-only Octopus steps below need it.
       - name: Login to Octopus Deploy
         if: ${{ github.ref == 'refs/heads/main' }}
-        uses: OctopusDeploy/login@v1
+        uses: OctopusDeploy/login@v2
         with:
           server: https://mattc.octopus.app
           service_account_id: ad1576ef-b053-4c85-b983-c0607045ae1f
       - name: Get branch name
         id: branch-name
-        uses: tj-actions/branch-names@v7
+        uses: tj-actions/branch-names@v9.0.2
       - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v0.9.15
+        uses: gittools/actions/gitversion/setup@v4.7.2
         with:
-          versionSpec: 5.x
+          versionSpec: 6.x
       - name: Install Terraform
-        uses: hashicorp/setup-terraform@v2
+        uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
       - name: Set up Go
-        uses: actions/checkout@v4
-      - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v0.9.15
+        uses: actions/setup-go@v7
         with:
-          versionSpec: 5.x
+          go-version-file: go.mod
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v4.7.2
+        with:
+          versionSpec: 6.x
       - id: determine_version
         name: Determine Version
-        uses: gittools/actions/gitversion/execute@v0.9.15
+        uses: gittools/actions/gitversion/execute@v4.7.2
         with:
-          additionalArguments: /overrideconfig mode=Mainline
+          overrideConfig: workflow=TrunkBased/preview1
       - name: Install Dependencies
         run: go get ./...
         shell: bash
@@ -171,7 +175,7 @@ jobs:
         run: go list -m all > dependencies.txt
         shell: bash
       - name: Collect Dependencies
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Dependencies
           path: dependencies.txt
@@ -179,7 +183,7 @@ jobs:
 #        run: go list -u -m -f "{{if .Update}}{{.}}{{end}}" all > dependencyUpdates.txt
 #        shell: bash
 #      - name: Collect Dependency Updates
-#        uses: actions/upload-artifact@v2
+#        uses: actions/upload-artifact@v7
 #        with:
 #          name: Dependencies Updates
 #          path: dependencyUpdates.txt
@@ -232,80 +236,29 @@ jobs:
           zip -r octolint_macos_arm64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_amd64_azure 
           zip -r octolint_macos_amd64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_arm64_azure -x octolint_macos_arm64_azure.zip
         working-directory: functions
-      - id: create_release
-        uses: "marvinpinto/action-automatic-releases@latest"
+      # The Go binary is deprecated, so its releases never become the repository's latest release: that stays
+      # the latest Claude skill release, which the skill's quickstart links to.
+      - name: Create release
+        uses: softprops/action-gh-release@v3
         with:
-          repo_token: "${{ secrets.GITHUB_TOKEN }}"
-          automatic_release_tag: ${{ steps.determine_version.outputs.semVer }}+run${{ github.run_number }}-attempt${{ github.run_attempt }}
-          title: Release ${{ steps.determine_version.outputs.semVer }} Run ${{ github.run_number }} Attempt ${{ github.run_attempt }}
+          tag_name: ${{ steps.determine_version.outputs.semVer }}+run${{ github.run_number }}-attempt${{ github.run_attempt }}
+          name: Release ${{ steps.determine_version.outputs.semVer }} Run ${{ github.run_number }} Attempt ${{ github.run_attempt }}
+          target_commitish: ${{ github.sha }}
           draft: ${{ github.ref == 'refs/heads/main' && 'false' || 'true' }}
           prerelease: ${{ github.ref == 'refs/heads/main' && 'false' || 'true' }}
-      - name: Upload Linux Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: octolint_linux_amd64
-          asset_name: octolint_linux_amd64
-          asset_content_type: application/octet-stream
-      - name: Upload Windows Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: octolint_windows_amd64.exe
-          asset_name: octolint_windows_amd64.exe
-          asset_content_type: application/octet-stream
-      - name: Upload macOS Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: octolint_macos_arm64
-          asset_name: octolint_macos_arm64
-          asset_content_type: application/octet-stream
-      - name: Upload linux amd64 Azure Functions Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: functions/octolint_linux_amd64_azure.zip
-          asset_name: octolint_linux_amd64_azure.zip
-          asset_content_type: application/octet-stream
-      - name: Upload macOS amd64 Azure Functions Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: functions/octolint_macos_amd64_azure.zip
-          asset_name: octolint_macos_amd64_azure.zip
-          asset_content_type: application/octet-stream
-      - name: Upload macOS arm64 Azure Functions Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: functions/octolint_macos_arm64_azure.zip
-          asset_name: octolint_macos_arm64_azure.zip
-          asset_content_type: application/octet-stream
-      - name: Upload windows amd64 Azure Functions Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: functions/octolint_windows_amd64_azure.exe
-          asset_name: octolint_windows_amd64_azure.exe
-          asset_content_type: application/octet-stream
+          make_latest: 'false'
+          fail_on_unmatched_files: true
+          files: |
+            octolint_linux_amd64
+            octolint_windows_amd64.exe
+            octolint_macos_arm64
+            functions/octolint_linux_amd64_azure.zip
+            functions/octolint_macos_amd64_azure.zip
+            functions/octolint_macos_arm64_azure.zip
+            functions/octolint_windows_amd64_azure.exe
       - name: Push packages to Octopus Deploy
         if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: OctopusDeploy/push-package-action@v3
+        uses: OctopusDeploy/push-package-action@v4
         env:
           OCTOPUS_URL: ${{ secrets.COPILOT_OCTOPUS_URL }}
           OCTOPUS_SPACE: ${{ secrets.COPILOT_OCTOPUS_SPACE }}
@@ -314,7 +267,7 @@ jobs:
           overwrite_mode: OverwriteExisting
       - name: Create Octopus Release
         if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: OctopusDeploy/create-release-action@v3
+        uses: OctopusDeploy/create-release-action@v4
         env:
           OCTOPUS_URL: ${{ secrets.COPILOT_OCTOPUS_URL }}
           OCTOPUS_SPACE: ${{ secrets.COPILOT_OCTOPUS_SPACE }}
@@ -324,71 +277,71 @@ jobs:
           release_number: ${{ steps.determine_version.outputs.semVer }}+${{ steps.determine_version.outputs.ShortSha }}.${{ github.run_number }}.${{ github.run_attempt }}
           git_ref: main
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Login to DockerHub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build and push latest
         if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           tags: octopussamples/octolint-linux:latest
           build-args: Version=${{ steps.determine_version.outputs.semVer }}
       - name: Build and push versioned image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           tags: octopussamples/octolint-linux:${{ steps.determine_version.outputs.semVer }}
           build-args: Version=${{ steps.determine_version.outputs.semVer }}
       - name: Build and push latest arm64
         if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           platforms: arm64
           tags: octopussamples/octolint-linux-arm64:latest
           build-args: Version=${{ steps.determine_version.outputs.semVer }}
       - name: Build and push versioned image arm64
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           platforms: arm64
           tags: octopussamples/octolint-linux-arm64:${{ steps.determine_version.outputs.semVer }}
           build-args: Version=${{ steps.determine_version.outputs.semVer }}
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: https://ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push latest
         if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           tags: ghcr.io/octopussolutionsengineering/octolint-linux:latest
           build-args: Version=${{ steps.determine_version.outputs.semVer }}
       - name: Build and push versioned image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           tags: ghcr.io/octopussolutionsengineering/octolint-linux:${{ steps.determine_version.outputs.semVer }}
           build-args: Version=${{ steps.determine_version.outputs.semVer }}
       - name: Build and push latest arm64
         if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           platforms: arm64
           tags: ghcr.io/octopussolutionsengineering/octolint-linux-arm64:latest
           build-args: Version=${{ steps.determine_version.outputs.semVer }}
       - name: Build and push versioned image arm64
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           push: true
           platforms: arm64
@@ -397,25 +350,27 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - name: Set up Go
-        uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: '0'
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - name: Get branch name
         id: branch-name
-        uses: tj-actions/branch-names@v7
+        uses: tj-actions/branch-names@v9.0.2
       - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v0.9.15
+        uses: gittools/actions/gitversion/setup@v4.7.2
         with:
-          versionSpec: 5.x
+          versionSpec: 6.x
       - id: determine_version
         name: Determine Version
-        uses: gittools/actions/gitversion/execute@v0.9.15
+        uses: gittools/actions/gitversion/execute@v4.7.2
         with:
-          additionalArguments: /overrideconfig mode=Mainline
+          overrideConfig: workflow=TrunkBased/preview1
       - name: Login to DockerHub
-        uses: docker/login-action@v2
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -446,7 +401,7 @@ jobs:
           docker build --platform windows/amd64 . -f Dockerfile.windows2022 -t octopussamples/octolint-windows-2022:${{ steps.determine_version.outputs.semVer }}
           docker push octopussamples/octolint-windows-2022:${{ steps.determine_version.outputs.semVer }}
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: https://ghcr.io
           username: ${{ github.actor }}
@@ -476,7 +431,7 @@ jobs:
     needs: [ build-windows, build ]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create manifest
         run: >
           docker run -v $PWD:/build mplatform/manifest-tool 

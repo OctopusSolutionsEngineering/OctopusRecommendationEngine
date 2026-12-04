@@ -17,8 +17,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python: ['3.10', '3.x']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: Run unit tests
@@ -28,11 +28,11 @@ jobs:
     name: Script integration tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
       # Starts a temporary SQL Server and Octopus Server with the same test framework as the Go checks' tests,
@@ -51,40 +51,34 @@ jobs:
     needs: [ unit-tests, integration-tests ]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: '0'
       - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v0.9.15
+        uses: gittools/actions/gitversion/setup@v4.7.2
         with:
-          versionSpec: 5.x
+          versionSpec: 6.x
       - id: determine_version
         name: Determine Version
-        uses: gittools/actions/gitversion/execute@v0.9.15
+        uses: gittools/actions/gitversion/execute@v4.7.2
         with:
-          additionalArguments: /overrideconfig mode=Mainline
+          overrideConfig: workflow=TrunkBased/preview1
       # The zip's top-level folder is "octolint", so it unzips straight into ~/.claude/skills/ (personal)
       # or .claude/skills/ (project).
       - name: Package Claude skill
         run: zip -r ../../octolint_claude_skill.zip octolint -x '*/__pycache__/*' '*.pyc'
         working-directory: .claude/skills
       # The "skill-" tag prefix keeps these releases apart from the Go binary's.
-      - id: create_release
-        uses: "marvinpinto/action-automatic-releases@latest"
+      - name: Create release
+        uses: softprops/action-gh-release@v3
         with:
-          repo_token: "${{ secrets.GITHUB_TOKEN }}"
-          automatic_release_tag: skill-${{ steps.determine_version.outputs.semVer }}+run${{ github.run_number }}-attempt${{ github.run_attempt }}
-          title: Claude Skill ${{ steps.determine_version.outputs.semVer }} Run ${{ github.run_number }} Attempt ${{ github.run_attempt }}
+          tag_name: skill-${{ steps.determine_version.outputs.semVer }}+run${{ github.run_number }}-attempt${{ github.run_attempt }}
+          name: Claude Skill ${{ steps.determine_version.outputs.semVer }} Run ${{ github.run_number }} Attempt ${{ github.run_attempt }}
+          target_commitish: ${{ github.sha }}
           draft: ${{ github.ref == 'refs/heads/main' && 'false' || 'true' }}
           prerelease: ${{ github.ref == 'refs/heads/main' && 'false' || 'true' }}
-      - name: Upload Claude Skill Release Asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: octolint_claude_skill.zip
-          asset_name: octolint_claude_skill.zip
-          asset_content_type: application/zip
+          make_latest: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          fail_on_unmatched_files: true
+          files: octolint_claude_skill.zip
 permissions:
   contents: write
