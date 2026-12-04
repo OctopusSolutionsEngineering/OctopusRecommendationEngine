@@ -19,22 +19,16 @@ jobs:
       - name: Install Dependencies
         run: go get ./...
         shell: bash
-      - name: Clone the Terraform provider source
-        run: git clone https://github.com/OctopusDeployLabs/terraform-provider-octopusdeploy.git
-        shell: bash
-      - name: Build the Terraform provider from source
-        run: go build -o terraform-provider-octopusdeploy
-        working-directory: terraform-provider-octopusdeploy
-      - name: Override the location used by Terraform provider
+      # The test fixtures pin the OctopusDeploy/octopusdeploy provider. Download it into the
+      # plugin cache once, so the tests' parallel "terraform init" runs only read the cache.
+      - name: Pre-download the Terraform provider
         run: |-
-          cat <<EOT >> ~/.terraformrc
-          provider_installation {
-              dev_overrides {
-              "octopusdeploylabs/octopusdeploy" = "${{ github.workspace }}/terraform-provider-octopusdeploy"
-            }
-            direct {}
-          }
-          EOT
+          terraform init -backend=false -input=false
+          rm -rf .terraform .terraform.lock.hcl
+        working-directory: test/terraform/1-singlespace
+        env:
+          TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}
+          TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE: !!str true
       - name: Test
         run: |-
           GOBIN=$PWD/bin go install gotest.tools/gotestsum@latest
@@ -46,6 +40,8 @@ jobs:
           LICENSE: ${{ secrets.LICENSE }}
           # Reuse any Terraform plugins between tests
           TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}
+          # Use the cached provider even though the fixtures have no lock files
+          TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE: !!str true
           OCTOTESTDUMPSTATE: !!str true
           OCTOTESTDEFAULTSPACEID: Spaces-2
           TEST_GIT_REPO: ${{ secrets.TEST_GIT_REPO }}

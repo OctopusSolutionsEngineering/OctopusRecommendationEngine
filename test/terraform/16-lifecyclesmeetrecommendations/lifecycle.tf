@@ -2,32 +2,32 @@ resource "octopusdeploy_lifecycle" "example" {
   description = "This is the default lifecycle."
   name        = "Test Lifecycle (OK to Delete)"
 
-  release_retention_policy {
-    quantity_to_keep    = 30
-    should_keep_forever = false
-    unit                = "Items"
+  release_retention_with_strategy {
+    strategy         = "Count"
+    quantity_to_keep = 30
+    unit             = "Items"
   }
 
-  tentacle_retention_policy {
-    quantity_to_keep    = 30
-    should_keep_forever = false
-    unit                = "Items"
+  tentacle_retention_with_strategy {
+    strategy         = "Count"
+    quantity_to_keep = 30
+    unit             = "Items"
   }
 
   phase {
     optional_deployment_targets = [octopusdeploy_environment.development_environment.id]
     name                        = "Development"
 
-    release_retention_policy {
-      quantity_to_keep    = 30
-      should_keep_forever = false
-      unit                = "Items"
+    release_retention_with_strategy {
+      strategy         = "Count"
+      quantity_to_keep = 30
+      unit             = "Items"
     }
 
-    tentacle_retention_policy {
-      quantity_to_keep    = 30
-      should_keep_forever = false
-      unit                = "Items"
+    tentacle_retention_with_strategy {
+      strategy         = "Count"
+      quantity_to_keep = 30
+      unit             = "Items"
     }
   }
 
@@ -35,16 +35,16 @@ resource "octopusdeploy_lifecycle" "example" {
     optional_deployment_targets = [octopusdeploy_environment.test_environment.id]
     name                        = "Test"
 
-    release_retention_policy {
-      quantity_to_keep    = 30
-      should_keep_forever = false
-      unit                = "Items"
+    release_retention_with_strategy {
+      strategy         = "Count"
+      quantity_to_keep = 30
+      unit             = "Items"
     }
 
-    tentacle_retention_policy {
-      quantity_to_keep    = 30
-      should_keep_forever = false
-      unit                = "Items"
+    tentacle_retention_with_strategy {
+      strategy         = "Count"
+      quantity_to_keep = 30
+      unit             = "Items"
     }
   }
 
@@ -52,16 +52,16 @@ resource "octopusdeploy_lifecycle" "example" {
     optional_deployment_targets = [octopusdeploy_environment.production_environment.id]
     name                        = "Production"
 
-    release_retention_policy {
-      quantity_to_keep    = 30
-      should_keep_forever = false
-      unit                = "Items"
+    release_retention_with_strategy {
+      strategy         = "Count"
+      quantity_to_keep = 30
+      unit             = "Items"
     }
 
-    tentacle_retention_policy {
-      quantity_to_keep    = 30
-      should_keep_forever = false
-      unit                = "Items"
+    tentacle_retention_with_strategy {
+      strategy         = "Count"
+      quantity_to_keep = 30
+      unit             = "Items"
     }
   }
 
