@@ -137,7 +137,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: '0'
+      # The service account's OIDC identity only trusts main, and only the main-only Octopus steps below need it.
       - name: Login to Octopus Deploy
+        if: ${{ github.ref == 'refs/heads/main' }}
         uses: OctopusDeploy/login@v1
         with:
           server: https://mattc.octopus.app
