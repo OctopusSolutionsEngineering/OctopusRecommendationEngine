@@ -115,7 +115,10 @@ func TestApiKeyChecksScript(t *testing.T) {
 }
 
 func apiKeyChecksScript(container *test.OctopusContainer) error {
-	// Arrange: one key that never expires and one that does.
+	// Arrange: a key requested without an expiry and one with an expiry. Current Octopus servers give a key
+	// requested without an expiry a default one, so the test doesn't assume the first key is perpetual: it
+	// compares the script's findings with the keys the server actually stored. The test framework's admin
+	// key never expires, so there is always at least one perpetual key.
 	octopusClient, err := octoclient.CreateClient(container.URI, "", test.ApiKey)
 	if err != nil {
 		return err
@@ -129,8 +132,8 @@ func apiKeyChecksScript(container *test.OctopusContainer) error {
 		return errors.New("the server has no users")
 	}
 
-	perpetualKey, err := octopusClient.APIKeys.Create(&users.CreateAPIKey{
-		Purpose: "octolint skill test - perpetual",
+	noExpiryKey, err := octopusClient.APIKeys.Create(&users.CreateAPIKey{
+		Purpose: "octolint skill test - no expiry requested",
 		UserID:  allUsers[0].ID,
 	})
 	if err != nil {
@@ -158,8 +161,28 @@ func apiKeyChecksScript(container *test.OctopusContainer) error {
 		return err
 	}
 
-	// Assert. The server is shared, so only assert on the keys this test created, plus the
-	// server's admin key.
+	// Expected: every stored key that never expires, except the guest user's, as "username/purpose".
+	expected := map[string]int{}
+	for _, user := range allUsers {
+		if user.Username == "guest" {
+			continue
+		}
+		keys, err := octopusClient.APIKeys.GetByUserID(user.ID)
+		if err != nil {
+			return err
+		}
+		for _, key := range keys {
+			if key.Expires == nil {
+				expected[user.Username+"/"+key.Purpose]++
+			}
+		}
+	}
+	if len(expected) == 0 {
+		return errors.New("the server has no perpetual API keys, but the test framework's admin key should be one")
+	}
+
+	// Assert. The server is shared, so findings may include keys other tests create; every expected key must
+	// be flagged, and every flagged key must never expire.
 	result := apiKeyChecksResult{}
 	if err := json.Unmarshal([]byte(jsonOut), &result); err != nil {
 		return fmt.Errorf("the script's JSON output did not parse: %w\n%s", err, jsonOut)
@@ -186,31 +209,25 @@ func apiKeyChecksScript(container *test.OctopusContainer) error {
 		return fmt.Errorf("%s returned %s, expected Warning", perpetualCheck, perpetual.Result)
 	}
 
-	foundPerpetual := false
+	flagged := map[string]int{}
 	for _, f := range perpetual.Findings {
-		switch purposeOf(f) {
-		case "octolint skill test - perpetual":
-			foundPerpetual = true
-		case "octolint skill test - expiring":
-			return errors.New(perpetualCheck + " flagged a key that expires")
+		if f.Expires != nil {
+			return fmt.Errorf("%s flagged a key that expires on %s", perpetualCheck, *f.Expires)
+		}
+		if purposeOf(f) == expiringKey.Purpose {
+			return errors.New(perpetualCheck + " flagged the key created with an expiry")
+		}
+		flagged[f.Username+"/"+purposeOf(f)]++
+	}
+	for key, count := range expected {
+		if flagged[key] < count {
+			return fmt.Errorf("%s did not flag the perpetual key %q (flagged %d of %d)", perpetualCheck, key,
+				flagged[key], count)
 		}
 	}
-	if !foundPerpetual {
-		// Report what the server stored and what the script saw (purposes and expiry dates only, no keys).
-		stored := "none"
-		if perpetualKey.Expires != nil {
-			stored = perpetualKey.Expires.String()
-		}
-		seen := []string{}
-		for _, f := range perpetual.Findings {
-			expiry := "none"
-			if f.Expires != nil {
-				expiry = *f.Expires
-			}
-			seen = append(seen, fmt.Sprintf("%q (user %s, expires %s)", purposeOf(f), f.Username, expiry))
-		}
-		return fmt.Errorf("%s did not flag the key created without an expiry. The server stored its expiry as %s. "+
-			"The script flagged: %s", perpetualCheck, stored, strings.Join(seen, "; "))
+	if noExpiryKey.Expires != nil && flagged[allUsers[0].Username+"/"+noExpiryKey.Purpose] > 0 {
+		return fmt.Errorf("%s flagged the key the server gave a default expiry (%s)", perpetualCheck,
+			noExpiryKey.Expires.UTC().Format(time.RFC3339))
 	}
 
 	agentIndex, ok := checks[agentCheck]
@@ -228,7 +245,7 @@ func apiKeyChecksScript(container *test.OctopusContainer) error {
 	}
 
 	// Never print secrets: neither the new keys nor the key the script authenticated with.
-	for _, secret := range []string{perpetualKey.APIKey, expiringKey.APIKey, test.ApiKey} {
+	for _, secret := range []string{noExpiryKey.APIKey, expiringKey.APIKey, test.ApiKey} {
 		if secret != "" && (strings.Contains(jsonOut, secret) || strings.Contains(textOut, secret)) {
 			return errors.New("the script printed a full API key")
 		}
