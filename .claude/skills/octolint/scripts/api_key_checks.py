@@ -4,9 +4,12 @@
 The Octopus MCP server denylists the API-key endpoints, so the octolint skill
 runs this script instead. It reads every user's API keys once and runs:
 
-  OctoLintPerpetualApiKeys      keys that never expire. Port of
-                                internal/checks/security/octopus_perpetual_api_keys_check.go
-                                (same rule: no Expires, has a hint, user is not guest).
+  OctoLintPerpetualApiKeys      keys that never expire (no Expires, user is not
+                                guest). Based on
+                                internal/checks/security/octopus_perpetual_api_keys_check.go,
+                                which also requires a stored hint and so misses
+                                older keys that have none; this script flags them
+                                too, identified by key ID.
   OctoLintFullAccessAgentKeys   keys issued to AI agents (ActorType "AiAgent")
                                 with full access (AccessLevel "FullAccess").
                                 Not in the Octolint binary; skill-only check.
@@ -131,12 +134,12 @@ def main():
                 "isService": bool(user.get("IsService")),
                 "purpose": key.get("Purpose"),
                 "created": key.get("Created"),
+                "lastUsed": key.get("LastUsedTimeStamp") if key.get("IsLastUsedTimestampKnown") else None,
                 "expires": key.get("Expires"),
                 "actorType": key.get("ActorType"),
                 "accessLevel": key.get("AccessLevel"),
             }
-            if (PERPETUAL in findings and key.get("Expires") is None
-                    and key_hint(key) and username != "guest"):
+            if PERPETUAL in findings and key.get("Expires") is None and username != "guest":
                 findings[PERPETUAL].append(finding)
             if (AGENT_FULL_ACCESS in findings and key.get("ActorType") == "AiAgent"
                     and key.get("AccessLevel") == "FullAccess"):
@@ -155,7 +158,11 @@ def main():
         if findings[PERPETUAL]:
             print(f"[{PERPETUAL}] The following API keys do not expire:")
             for f in findings[PERPETUAL]:
-                print(f"{f['key']} ({f['username']})")
+                kind = "service account" if f["isService"] else "user"
+                created = (f["created"] or "unknown")[:10]
+                last_used = (f["lastUsed"] or "unknown")[:10]
+                print(f"{f['key']} ({f['username']}, {kind}, purpose: {f['purpose'] or 'none'}, "
+                      f"created {created}, last used {last_used})")
         else:
             print(f"[{PERPETUAL}] No perpetual API keys found")
     if AGENT_FULL_ACCESS in findings:

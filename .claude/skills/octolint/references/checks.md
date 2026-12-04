@@ -81,11 +81,16 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
   ```
   (`--checks OctoLintPerpetualApiKeys` for this check alone, `--json` for
   structured output). It lists all users, reads `/api/users/{id}/apikeys`, and
-  flags keys with no `Expires` that have a hint (excluding user `guest`),
-  printing only the key hint, never the full key.
-- Caveat to report: like the Go check, this skips keys with no stored hint
-  (typically older keys). On the demo server 3 of 4 non-expiring keys had no
-  hint, so a clean result doesn't prove there are no perpetual keys.
+  flags every key with no `Expires` (excluding user `guest`). It prints the key
+  hint, or the key's resource ID (`apikeys-…`, not a secret) when there is no
+  hint, never the full key.
+- **Deliberate difference from the Go check:** the binary also requires a stored
+  hint (`k.APIKey.Hint != nil`), so it silently skips older keys that have none.
+  On the demo server that hid 3 of 4 perpetual keys, all full-access keys from
+  2019–2021, two still in active use. The skill flags them.
+- Each line also shows the account kind (user or service account), purpose,
+  created date and last-used date. In the report, point out old keys that are
+  still in use: those are the ones to rotate first.
 - Credentials come from the environment only: `OCTOPUS_API_KEY` /
   `OCTOPUS_CLI_API_KEY`, or `OCTOPUS_ACCESS_TOKEN`. **Never** ask the user to
   paste a key into the chat or pass one as an argument. If the script exits 2
@@ -104,7 +109,7 @@ credential, permission and exit-code rules as `OctoLintPerpetualApiKeys`.
 - Data: every user's API keys (`/api/users/{id}/apikeys`).
 - Flag keys with `ActorType == "AiAgent"` (issued to an AI agent rather than a
   person) **and** `AccessLevel == "FullAccess"`. Unlike the perpetual-key check,
-  keys with no hint are still flagged, identified by key ID.
+  Keys with no hint are flagged, identified by key ID.
 - Why: an AI agent acting with a full-access key can do anything its user can,
   including writes and deletes. Agent keys should use the narrowest access
   level that does the job, and should expire.
