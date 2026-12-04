@@ -69,10 +69,25 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
 
 ### OctoLintPerpetualApiKeys
 `security/octopus_perpetual_api_keys_check.go`
-- **Not supported via MCP.** Octolint lists `/api/users/{id}/apikeys` and flags
-  keys with no `Expires` (excluding user `guest`). The MCP server's `execute`
-  tool denylists API-key endpoints (`sensitivePath`). Report as *Not supported*
-  and suggest running the Octolint binary or checking in the Octopus portal.
+- Not reachable through MCP: the server's `execute` tool denylists API-key
+  endpoints (`sensitivePath`). Run the bundled script instead, which calls the
+  REST API directly with GET requests only:
+  ```
+  py|python3 <skill dir>/scripts/perpetual_api_keys.py --url <server URL>
+  ```
+  (`--json` for structured output). It lists all users, reads
+  `/api/users/{id}/apikeys`, and flags keys with no `Expires` (excluding user
+  `guest`), printing only the key hint, never the full key.
+- Credentials come from the environment only: `OCTOPUS_API_KEY` /
+  `OCTOPUS_CLI_API_KEY`, or `OCTOPUS_ACCESS_TOKEN`. **Never** ask the user to
+  paste a key into the chat or pass one as an argument. If the script exits 2
+  for missing credentials, report the check as *Not run* and tell the user to
+  set one of those variables in their own shell. The server URL is the one the
+  MCP server says it is connected to, or `OCTOPUS_URL` / `OCTOPUS_CLI_SERVER`.
+- Listing every user's keys needs admin-level permission to view users; users
+  the key can't read are skipped and counted on the `#` summary line.
+- Exit 0 = ran (OK or Warning); exit 2 = could not run (report as Error with
+  the printed reason).
 
 ### OctoLintSharedGitUsername
 `security/octopus_duplicated_git_creds_check.go`

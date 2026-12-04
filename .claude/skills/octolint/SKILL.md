@@ -6,7 +6,8 @@ description: Audit an Octopus Deploy space for configuration problems and best-p
 # Octolint via the Octopus MCP server
 
 This skill reproduces the 31 checks of Octolint (this repository) as a read-only
-audit driven through the `octopusdeploy` MCP tools. The per-check logic,
+audit driven through the `octopusdeploy` MCP tools, plus one bundled script
+for the check MCP can't reach. The per-check logic,
 thresholds and messages are in [references/checks.md](references/checks.md) —
 read it before running checks.
 
@@ -108,8 +109,14 @@ Security → Organization → Performance → Naming.
 
 If a call fails for one item (404, permission), skip that item and continue,
 like Octolint's permissive error handler; if a whole check cannot run, report it
-as **Error** with the reason. `OctoLintPerpetualApiKeys` always reports as
-**Not supported**: the MCP server denylists the API-key endpoints.
+as **Error** with the reason.
+
+`OctoLintPerpetualApiKeys` is the one check that doesn't use MCP, because the
+MCP server denylists API-key endpoints. Run the bundled
+`scripts/perpetual_api_keys.py` (Python 3, standard library only; on Windows use
+`py`) with `--url <server>`. It reads credentials from `OCTOPUS_API_KEY`,
+`OCTOPUS_CLI_API_KEY` or `OCTOPUS_ACCESS_TOKEN`. Never ask for a key in chat.
+Details are in `references/checks.md`.
 
 ## Step 4 — Verify, then report
 
@@ -132,7 +139,7 @@ item 2
 ```
 
 Then a summary table: check ID, category, result (OK / Warning / Error / Not
-supported / Skipped — no regex), finding count. Put warnings first, then errors,
+run — no credentials / Skipped — no regex), finding count. Put warnings first, then errors,
 then OK. Note any scan limits that truncated the scan (for example "scanned 100
 of 312 projects"), and carry over each check's caveats (unused-variable
 detection is naive text search and has false positives).
