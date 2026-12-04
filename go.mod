@@ -3,7 +3,7 @@ module github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine
 go 1.26.0
 
 require (
-	github.com/OctopusDeploy/go-octopusdeploy/v2 v2.117.1
+	github.com/OctopusDeploy/go-octopusdeploy/v2 v2.124.1
 	github.com/OctopusSolutionsEngineering/OctopusTerraformTestFramework/v2 v2.0.3
 	github.com/avast/retry-go/v4 v4.7.0
 	github.com/briandowns/spinner v1.23.2
@@ -43,7 +43,7 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/go-playground/locales v0.14.1 // indirect
 	github.com/go-playground/universal-translator v0.18.1 // indirect
-	github.com/go-playground/validator/v10 v10.30.3 // indirect
+	github.com/go-playground/validator/v10 v10.30.4 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/golang-collections/collections v0.0.0-20130729185459-604e922904d3 // indirect
 	github.com/google/go-querystring v1.2.0 // indirect

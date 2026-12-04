@@ -29,11 +29,9 @@ data "octopusdeploy_feeds" "built_in_feed" {
 
 
 resource "octopusdeploy_project" "deploy_frontend_project" {
-  auto_create_release                  = false
   default_guided_failure_mode          = "EnvironmentDefault"
   default_to_skip_if_already_installed = false
   description                          = "Test project"
-  discrete_channel_release             = false
   is_disabled                          = false
   is_discrete_channel_release          = false
   is_version_controlled                = false
@@ -43,9 +41,6 @@ resource "octopusdeploy_project" "deploy_frontend_project" {
   tenanted_deployment_participation    = "Untenanted"
   space_id                             = var.octopus_space_id
   included_library_variable_sets       = []
-  versioning_strategy {
-    template = "#{Octopus.Version.LastMajor}.#{Octopus.Version.LastMinor}.#{Octopus.Version.LastPatch}.#{Octopus.Version.NextRevision}"
-  }
 
   connectivity_policy {
     allow_deployments_to_no_targets = false
@@ -55,802 +50,430 @@ resource "octopusdeploy_project" "deploy_frontend_project" {
 }
 
 resource "octopusdeploy_variable" "variablea" {
-  owner_id     = "${octopusdeploy_project.deploy_frontend_project.id}"
+  owner_id     = octopusdeploy_project.deploy_frontend_project.id
   value        = "Whatever"
   name         = "VariableA"
   type         = "String"
   description  = ""
   is_sensitive = false
-  depends_on = []
+  depends_on   = []
 }
 
 resource "octopusdeploy_variable" "variableb" {
-  owner_id     = "${octopusdeploy_project.deploy_frontend_project.id}"
+  owner_id     = octopusdeploy_project.deploy_frontend_project.id
   value        = "Whatever"
   name         = "VariableB"
   type         = "String"
   description  = ""
   is_sensitive = false
-  depends_on = []
+  depends_on   = []
 }
 
-resource "octopusdeploy_deployment_process" "deployment_process_project_api_gateway" {
-  project_id = "${octopusdeploy_project.deploy_frontend_project.id}"
+resource "octopusdeploy_process" "deployment_process_project_api_gateway" {
+  project_id = octopusdeploy_project.deploy_frontend_project.id
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step1"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step1"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step1" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step1"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step2"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step2"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step2" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step2"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step3"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step3"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step3" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step3"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step4"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step4"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step4" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step4"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step5"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step5"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step5" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step5"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step6"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step6"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step6" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step6"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step7"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step7"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step7" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step7"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step8"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step8"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step8" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step8"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step9"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step9"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step9" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step9"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step10"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step10"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step10" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step10"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step11"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step11"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step11" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step11"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step12"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step12"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step12" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step12"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step13"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step13"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step13" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step13"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step14"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step14"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step14" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step14"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step15"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step15"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step15" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step15"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step16"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step16"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step16" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step16"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step17"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step17"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step17" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step17"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step18"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step18"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step18" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step18"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step19"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step19"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step19" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step19"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step20"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step20"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step20" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step20"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
 
-  step {
-    condition           = "Success"
-    name                = "Step21"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Step21"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"#{VariableA} #{VariableB}\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-      features = []
-    }
-
-    properties   = {}
-    target_roles = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_step21" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Step21"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"#{VariableA} #{VariableB}\""
   }
+}
+
+resource "octopusdeploy_process_steps_order" "deployment_process_project_api_gateway" {
+  process_id = octopusdeploy_process.deployment_process_project_api_gateway.id
+  steps = [
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step1.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step2.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step3.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step4.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step5.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step6.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step7.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step8.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step9.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step10.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step11.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step12.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step13.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step14.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step15.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step16.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step17.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step18.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step19.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step20.id,
+    octopusdeploy_process_step.deployment_process_project_api_gateway_step21.id
+  ]
 }

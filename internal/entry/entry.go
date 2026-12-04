@@ -18,6 +18,7 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/client_wrapper"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/executor"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/octoclient"
 	"github.com/briandowns/spinner"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -155,15 +156,13 @@ func createHttpClient(octolintConfig *config.OctolintConfig) (*http.Client, erro
 			"X_REDIRECTION_SERVICE_API_KEY": octolintConfig.RedirectorServiceApiKey,
 		}
 
-		return &http.Client{
-			Transport: &client_wrapper.HeaderRoundTripper{
-				Transport: http.DefaultTransport,
-				Headers:   headers,
-			},
-		}, nil
+		return octoclient.NewRateLimitedHttpClient(&client_wrapper.HeaderRoundTripper{
+			Transport: http.DefaultTransport,
+			Headers:   headers,
+		}), nil
 	}
 
-	return &http.Client{}, nil
+	return octoclient.NewRateLimitedHttpClient(nil), nil
 }
 
 func createClientApiKey(httpClient *http.Client, apiURL *url.URL, spaceId string, apiKey string) (*client.Client, error) {
@@ -207,7 +206,7 @@ func lookupSpaceAsName(octopusUrl string, spaceName string, apiKey string, acces
 		req.Header.Set("Authorization", "Bearer "+accessToken)
 	}
 
-	res, err := http.DefaultClient.Do(req)
+	res, err := octoclient.NewRateLimitedHttpClient(nil).Do(req)
 
 	if err != nil {
 		return "", err

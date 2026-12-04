@@ -44,24 +44,16 @@ jobs:
         with:
           terraform_wrapper: false
 
-      - name: Clone the Terraform provider source
-        run: git clone https://github.com/OctopusDeployLabs/terraform-provider-octopusdeploy.git
-        shell: bash
-
-      - name: Build the Terraform provider from source
-        run: go build -o terraform-provider-octopusdeploy
-        working-directory: terraform-provider-octopusdeploy
-
-      - name: Override the location used by Terraform provider
+      # The test fixtures pin the OctopusDeploy/octopusdeploy provider. Download it into the
+      # plugin cache once, so the tests' parallel "terraform init" runs only read the cache.
+      - name: Pre-download the Terraform provider
         run: |-
-          cat <<EOT >> ~/.terraformrc
-          provider_installation {
-              dev_overrides {
-              "octopusdeploylabs/octopusdeploy" = "${{ github.workspace }}/terraform-provider-octopusdeploy"
-            }
-            direct {}
-          }
-          EOT
+          terraform init -backend=false -input=false
+          rm -rf .terraform .terraform.lock.hcl
+        working-directory: test/terraform/1-singlespace
+        env:
+          TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}
+          TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE: !!str true
 
       - name: Go test
         shell: bash
@@ -71,6 +63,8 @@ jobs:
           LICENSE: ${{ secrets.LICENSE }}
           # Reuse any Terraform plugins between tests
           TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}
+          # Use the cached provider even though the fixtures have no lock files
+          TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE: !!str true
           OCTOTESTDUMPSTATE: !!str true
           OCTOTESTDEFAULTSPACEID: Spaces-2
           TEST_GIT_REPO: ${{ secrets.TEST_GIT_REPO }}
@@ -143,7 +137,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: '0'
+      # The service account's OIDC identity only trusts main, and only the main-only Octopus steps below need it.
       - name: Login to Octopus Deploy
+        if: ${{ github.ref == 'refs/heads/main' }}
         uses: OctopusDeploy/login@v1
         with:
           server: https://mattc.octopus.app
@@ -237,7 +233,12 @@ jobs:
       - run: |
           zip -r octolint_macos_arm64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_amd64_azure 
           zip -r octolint_macos_amd64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_arm64_azure -x octolint_macos_arm64_azure.zip
-        working-directory: functions        
+        working-directory: functions
+      # Package the Claude Code skill. The zip's top-level folder is "octolint", so it
+      # unzips straight into ~/.claude/skills/ (personal) or .claude/skills/ (project).
+      - name: Package Claude skill
+        run: zip -r ../../octolint_claude_skill.zip octolint -x '*/__pycache__/*' '*.pyc'
+        working-directory: .claude/skills
       - id: create_release
         uses: "marvinpinto/action-automatic-releases@latest"
         with:
@@ -308,7 +309,16 @@ jobs:
           upload_url: ${{ steps.create_release.outputs.upload_url }}
           asset_path: functions/octolint_windows_amd64_azure.exe
           asset_name: octolint_windows_amd64_azure.exe
-          asset_content_type: application/octet-stream                              
+          asset_content_type: application/octet-stream
+      - name: Upload Claude Skill Release Asset
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: octolint_claude_skill.zip
+          asset_name: octolint_claude_skill.zip
+          asset_content_type: application/zip
       - name: Push packages to Octopus Deploy
         if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
         uses: OctopusDeploy/push-package-action@v3

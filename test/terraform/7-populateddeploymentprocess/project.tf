@@ -29,11 +29,9 @@ data "octopusdeploy_feeds" "built_in_feed" {
 
 
 resource "octopusdeploy_project" "deploy_frontend_project" {
-  auto_create_release                  = false
   default_guided_failure_mode          = "EnvironmentDefault"
   default_to_skip_if_already_installed = false
   description                          = "Test project"
-  discrete_channel_release             = false
   is_disabled                          = false
   is_discrete_channel_release          = false
   is_version_controlled                = false
@@ -43,9 +41,6 @@ resource "octopusdeploy_project" "deploy_frontend_project" {
   tenanted_deployment_participation    = "Untenanted"
   space_id                             = var.octopus_space_id
   included_library_variable_sets       = []
-  versioning_strategy {
-    template = "#{Octopus.Version.LastMajor}.#{Octopus.Version.LastMinor}.#{Octopus.Version.LastPatch}.#{Octopus.Version.NextRevision}"
-  }
 
   connectivity_policy {
     allow_deployments_to_no_targets = false
@@ -54,53 +49,39 @@ resource "octopusdeploy_project" "deploy_frontend_project" {
   }
 }
 
-resource "octopusdeploy_deployment_process" "deployment_process_project_api_gateway" {
-  project_id = "${octopusdeploy_project.deploy_frontend_project.id}"
+resource "octopusdeploy_process" "deployment_process_project_api_gateway" {
+  project_id = octopusdeploy_project.deploy_frontend_project.id
+}
 
-  step {
-    condition           = "Success"
-    name                = "Deploy Node.js app"
-    package_requirement = "LetOctopusDecide"
-    start_trigger       = "StartAfterPrevious"
-
-    action {
-      action_type                        = "Octopus.Script"
-      name                               = "Deploy Node.js app"
-      condition                          = "Success"
-      run_on_server                      = true
-      is_disabled                        = false
-      can_be_used_for_project_versioning = true
-      is_required                        = false
-      worker_pool_id                     = "${data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id}"
-      properties                         = {
-        "Octopus.Action.Script.ScriptSource" = "Inline"
-        "Octopus.Action.Script.Syntax" = "Bash"
-        "Octopus.Action.Script.ScriptBody" = "echo \"hi\""
-      }
-
-      container {
-        feed_id = ""
-        image   = ""
-      }
-
-      environments          = []
-      excluded_environments = []
-      channels              = []
-      tenant_tags           = []
-
-      package {
-        name                      = "RandomQuotes-JS"
-        package_id                = "RandomQuotes-JS"
-        acquisition_location      = "Server"
-        extract_during_deployment = false
-        feed_id                   = "${data.octopusdeploy_feeds.built_in_feed.feeds[0].id}"
-        id                        = "ae4c9205-abb4-4a48-9252-bad99ec692d6"
-        properties                = { Extract = "True", SelectionMode = "immediate" }
-      }
-      features = []
+resource "octopusdeploy_process_step" "deployment_process_project_api_gateway_deploy_node_js_app" {
+  process_id          = octopusdeploy_process.deployment_process_project_api_gateway.id
+  name                = "Deploy Node.js app"
+  type                = "Octopus.Script"
+  condition           = "Success"
+  package_requirement = "LetOctopusDecide"
+  start_trigger       = "StartAfterPrevious"
+  is_disabled         = false
+  is_required         = false
+  worker_pool_id      = data.octopusdeploy_worker_pools.workerpool_default.worker_pools[0].id
+  packages = {
+    "RandomQuotes-JS" = {
+      package_id           = "RandomQuotes-JS"
+      acquisition_location = "Server"
+      feed_id              = "${data.octopusdeploy_feeds.built_in_feed.feeds[0].id}"
+      properties           = { Extract = "True", SelectionMode = "immediate" }
     }
-
-    properties   = {}
-    target_roles = []
   }
+  execution_properties = {
+    "Octopus.Action.RunOnServer"         = "true"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "Bash"
+    "Octopus.Action.Script.ScriptBody"   = "echo \"hi\""
+  }
+}
+
+resource "octopusdeploy_process_steps_order" "deployment_process_project_api_gateway" {
+  process_id = octopusdeploy_process.deployment_process_project_api_gateway.id
+  steps = [
+    octopusdeploy_process_step.deployment_process_project_api_gateway_deploy_node_js_app.id
+  ]
 }
