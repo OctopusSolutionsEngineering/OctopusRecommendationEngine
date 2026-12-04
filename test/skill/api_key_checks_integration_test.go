@@ -196,7 +196,21 @@ func apiKeyChecksScript(container *test.OctopusContainer) error {
 		}
 	}
 	if !foundPerpetual {
-		return errors.New(perpetualCheck + " did not flag the key that never expires")
+		// Report what the server stored and what the script saw (purposes and expiry dates only, no keys).
+		stored := "none"
+		if perpetualKey.Expires != nil {
+			stored = perpetualKey.Expires.String()
+		}
+		seen := []string{}
+		for _, f := range perpetual.Findings {
+			expiry := "none"
+			if f.Expires != nil {
+				expiry = *f.Expires
+			}
+			seen = append(seen, fmt.Sprintf("%q (user %s, expires %s)", purposeOf(f), f.Username, expiry))
+		}
+		return fmt.Errorf("%s did not flag the key created without an expiry. The server stored its expiry as %s. "+
+			"The script flagged: %s", perpetualCheck, stored, strings.Join(seen, "; "))
 	}
 
 	agentIndex, ok := checks[agentCheck]
