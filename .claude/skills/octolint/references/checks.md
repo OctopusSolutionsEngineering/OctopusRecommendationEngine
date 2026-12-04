@@ -310,9 +310,18 @@ on its own because an autonomous agent with admin rights is the highest-risk cas
 `organization/octopus_duplicated_variables_check.go`
 - Per project (limit `maxDuplicateVariableProjects`): project variable set.
 - Bulk: `execute GET /api/{sid}/variables/all` with `ids=<VariableSetIds>`.
-- Side finding (report under **Fix first**): any matched variable whose name
-  looks like a secret (password, secret, token, key, apikey) is a plain-text
-  `String`, not Sensitive. Confirm with a values-free `Type`/`IsSensitive` read.
+- Side finding: a matched variable whose name looks like a secret (password,
+  secret, token, key, apikey) is a `String`, not Sensitive. It only holds a
+  plain-text secret if its value is a **literal**. Classify each one in code,
+  without printing values:
+  - **Reference only**: the trimmed value is made up entirely of `#{...}`
+    expressions (e.g. `#{Project.Db.Password}`). No secret is stored here; the
+    referenced variable is where the secret lives. Mention the count as a
+    low-severity note, not under **Fix first**.
+  - **Literal**: anything else, including a mix of text and `#{...}`. This is
+    a plain-text secret: report the variable name and project (never the
+    value) under **Fix first**.
+  If a scan can't tell (value not fetched), say "unverified", not "plain text".
 - Skip variables whose value is empty, whose `Type != "String"`, whose name is a
   special variable, whose value is `true/false/yes/no` (case-insensitive) or an
   integer.

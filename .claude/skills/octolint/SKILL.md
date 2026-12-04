@@ -131,8 +131,10 @@ above the per-check blocks.
 
 Also report things the checks reveal but don't test for. The main one: the
 duplicated-variables check only compares `String` variables, so any
-password/secret/token/key-named variable that shows up there is stored in
-plain text, not as Sensitive.
+password/secret/token/key-named variable that shows up there is not Sensitive.
+Only call it a plain-text secret if its value is a literal; a value made up
+entirely of `#{...}` references stores no secret. See the DuplicatedVariables
+side finding in `references/checks.md`.
 
 Output in Octolint's format, one block per check that is not OK:
 
