@@ -1,13 +1,14 @@
 ---
 name: octolint
-description: Audit an Octopus Deploy space for configuration problems and best-practice violations, the same way the Octolint CLI (OctopusRecommendationEngine) does, but using the Octopus MCP server instead of the Go binary. Use when the user asks to lint, audit, health-check, review or "run octolint" against an Octopus space, or asks for recommendations about unused projects/variables/targets/tenants, insecure feeds/K8s targets/webhooks, SHA1 certificates, unrotated accounts, retention policies, default step names, too many environments or steps, deployments queued too long, or naming conventions (regex checks).
+description: Audit an Octopus Deploy space for configuration problems and best-practice violations, the same way the Octolint CLI (OctopusRecommendationEngine) does, but using the Octopus MCP server instead of the Go binary. Use when the user asks to lint, audit, health-check, review or "run octolint" against an Octopus space, or asks for recommendations about unused projects/variables/targets/tenants, insecure feeds/K8s targets/webhooks, SHA1 certificates, unrotated accounts, perpetual or full-access AI agent API keys, retention policies, default step names, too many environments or steps, deployments queued too long, or naming conventions (regex checks).
 ---
 
 # Octolint via the Octopus MCP server
 
-This skill reproduces the 31 checks of Octolint (this repository) as a read-only
-audit driven through the `octopusdeploy` MCP tools, plus one bundled script
-for the check MCP can't reach. The per-check logic,
+This skill reproduces the 31 checks of Octolint (this repository), plus one
+skill-only check (`OctoLintFullAccessAgentKeys`), as a read-only audit driven
+through the `octopusdeploy` MCP tools and one bundled script for the API-key
+checks MCP can't reach. The per-check logic,
 thresholds and messages are in [references/checks.md](references/checks.md) —
 read it before running checks.
 
@@ -111,12 +112,13 @@ If a call fails for one item (404, permission), skip that item and continue,
 like Octolint's permissive error handler; if a whole check cannot run, report it
 as **Error** with the reason.
 
-`OctoLintPerpetualApiKeys` is the one check that doesn't use MCP, because the
-MCP server denylists API-key endpoints. Run the bundled
-`scripts/perpetual_api_keys.py` (Python 3, standard library only; on Windows use
-`py`) with `--url <server>`. It reads credentials from `OCTOPUS_API_KEY`,
-`OCTOPUS_CLI_API_KEY` or `OCTOPUS_ACCESS_TOKEN`. Never ask for a key in chat.
-Details are in `references/checks.md`.
+The two API-key checks, `OctoLintPerpetualApiKeys` and
+`OctoLintFullAccessAgentKeys`, don't use MCP, because the MCP server denylists
+API-key endpoints. Run the bundled `scripts/api_key_checks.py` once (Python 3,
+standard library only; on Windows use `py`) with `--url <server>`. It runs both
+checks in one pass; use `--checks` to pick one. It reads credentials from
+`OCTOPUS_API_KEY`, `OCTOPUS_CLI_API_KEY` or `OCTOPUS_ACCESS_TOKEN`. Never ask for
+a key in chat. Details are in `references/checks.md`.
 
 ## Step 4 — Verify, then report
 

@@ -74,13 +74,18 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
 `security/octopus_perpetual_api_keys_check.go`
 - Not reachable through MCP: the server's `execute` tool denylists API-key
   endpoints (`sensitivePath`). Run the bundled script instead, which calls the
-  REST API directly with GET requests only:
+  REST API directly with GET requests only and runs both API-key checks
+  (this one and `OctoLintFullAccessAgentKeys`) in one pass:
   ```
-  py|python3 <skill dir>/scripts/perpetual_api_keys.py --url <server URL>
+  py|python3 <skill dir>/scripts/api_key_checks.py --url <server URL>
   ```
-  (`--json` for structured output). It lists all users, reads
-  `/api/users/{id}/apikeys`, and flags keys with no `Expires` (excluding user
-  `guest`), printing only the key hint, never the full key.
+  (`--checks OctoLintPerpetualApiKeys` for this check alone, `--json` for
+  structured output). It lists all users, reads `/api/users/{id}/apikeys`, and
+  flags keys with no `Expires` that have a hint (excluding user `guest`),
+  printing only the key hint, never the full key.
+- Caveat to report: like the Go check, this skips keys with no stored hint
+  (typically older keys). On the demo server 3 of 4 non-expiring keys had no
+  hint, so a clean result doesn't prove there are no perpetual keys.
 - Credentials come from the environment only: `OCTOPUS_API_KEY` /
   `OCTOPUS_CLI_API_KEY`, or `OCTOPUS_ACCESS_TOKEN`. **Never** ask the user to
   paste a key into the chat or pass one as an argument. If the script exits 2
@@ -91,6 +96,19 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
   the key can't read are skipped and counted on the `#` summary line.
 - Exit 0 = ran (OK or Warning); exit 2 = could not run (report as Error with
   the printed reason).
+
+### OctoLintFullAccessAgentKeys (skill-only)
+Not in the Octolint binary. Runs in the same `scripts/api_key_checks.py` pass
+(`--checks OctoLintFullAccessAgentKeys` for this check alone), with the same
+credential, permission and exit-code rules as `OctoLintPerpetualApiKeys`.
+- Data: every user's API keys (`/api/users/{id}/apikeys`).
+- Flag keys with `ActorType == "AiAgent"` (issued to an AI agent rather than a
+  person) **and** `AccessLevel == "FullAccess"`. Unlike the perpetual-key check,
+  keys with no hint are still flagged, identified by key ID.
+- Why: an AI agent acting with a full-access key can do anything its user can,
+  including writes and deletes. Agent keys should use the narrowest access
+  level that does the job, and should expire.
+- Message: `The following AI agent API keys have full access. Consider issuing agent keys with a narrower access level:` — lines `API-ABCD... (username, purpose: X, expires YYYY-MM-DD | never expires)`.
 
 ### OctoLintSharedGitUsername
 `security/octopus_duplicated_git_creds_check.go`
