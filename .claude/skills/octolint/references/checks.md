@@ -334,6 +334,47 @@ on its own because an autonomous agent with admin rights is the highest-risk cas
 - Flag projects whose deployment process has ≥ 20 steps.
 - Message: `The following projects have 20 or more steps:`
 
+### OctoLintProcessTemplateCandidates (skill-only)
+Not in the Octolint binary. Finds projects whose deployment processes run the
+same steps in roughly the same order, so the shared steps could become one
+Platform Hub process template (step type `Octopus.ProcessTemplate`).
+- Data: deployment processes of the projects (bulk
+  `deploymentprocesses?ids=...`; version-controlled projects one by one at the
+  default branch). Skip disabled projects. Deployment processes only, not
+  runbooks.
+- Scope: process templates can be shared across spaces, so when the audit covers
+  several spaces, compare **all spaces in one run** (one signature file with a
+  `space` field per project).
+- Build a **signature file** in the scratchpad holding only step kinds, never
+  property values: per project, its enabled actions (skip `IsDisabled`
+  actions and disabled steps) in process order, each as
+  `{"type": ActionType}`, plus `"template": Properties["Octopus.Action.Template.Id"]`
+  and `"templateName"` (the step template's name, from
+  `execute GET /api/{sid}/actiontemplates/all`) when the action uses a step
+  template, or `"processTemplate": Properties["Octopus.Action.ProcessTemplate.Reference.Slug"]`
+  for `Octopus.ProcessTemplate` actions. The exact format is in the script's
+  docstring.
+- Run `py scripts/process_similarity.py <file>`, passing the options
+  `processSimilarityThreshold` as `--threshold` (default 0.8) and
+  `minTemplateSteps` as `--min-steps` (default 3). Then delete the signature
+  file.
+- Logic (in the script):
+  - Similarity = 2 × LCS ÷ (steps A + steps B), where LCS is the longest common
+    subsequence of step kinds. This tolerates an extra or missing step.
+  - Projects with fewer than `--min-steps` steps are ignored.
+  - Groups use complete linkage: every pair in a group must reach the threshold.
+  - A group is reported only if the steps all members share number at least
+    `--min-steps` and include at least two different kinds.
+- Message: `The following projects run the same steps in roughly the same order. Consider moving the shared steps into a process template:`
+  — lines `Project A, Project B (N projects, 5-6 steps, 86%-100% similar; shared: Deploy a Package > Run a Script > ...)`.
+- Caveats to report:
+  - It compares step kinds, not their settings. Two "Run a Script" steps match
+    even when the scripts differ, so check the shared steps before templating.
+  - Clones of one demo or service (for example a set of microservices) are the
+    usual hits and the best candidates.
+  - Projects that already call the same process template match on that step,
+    which is expected.
+
 ### OctoRecLifecycleRetention
 `organization/octopus_lifecycle_retention_policy_check.go`
 - Data: lifecycles. Flag a lifecycle if `ReleaseRetentionPolicy.ShouldKeepForever`
