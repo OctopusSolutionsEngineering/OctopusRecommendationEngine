@@ -60,9 +60,9 @@ Start a new chat and type:
 /octolint audit my Octopus Deploy space for configuration problems and security risks
 ```
 
-The assistant asks which space to audit and asks you to approve its calls to Octopus. On a small to medium instance, the audit takes about 10–15 minutes. You get the most serious findings first, the details for each check, and a summary table of every check.
+The assistant asks which space to audit, and whether to also look for process template candidates: projects whose deployment processes run the same steps in roughly the same order. That comparison is optional because it adds time on large instances. The assistant also asks you to approve its calls to Octopus. On a small to medium instance, the audit takes about 10–15 minutes. You get the most serious findings first, the details for each check, and a summary table of every check.
 
-You can narrow the audit in plain language, for example `/octolint run only the security checks on the Production space`.
+You can narrow the audit in plain language, for example `/octolint run only the security checks on the Production space`. To include the process template comparison without being asked, say so, for example `/octolint audit the Default space, including process template candidates`.
 
 ## Optional: run the API key checks
 

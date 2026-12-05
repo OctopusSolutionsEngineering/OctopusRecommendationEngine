@@ -8,7 +8,8 @@ description: Audit an Octopus Deploy space for configuration problems and best-p
 This skill reproduces the 31 checks of Octolint (this repository), plus four
 skill-only checks: three for security (`OctoLintFullAccessAgentKeys`,
 `OctoLintAdminServiceAccounts`, `OctoLintAdminAgentServiceAccounts`) and one
-for organization (`OctoLintProcessTemplateCandidates`). It is a read-only audit
+for organization (`OctoLintProcessTemplateCandidates`, run only when the user
+opts in). It is a read-only audit
 driven through the `octopusdeploy` MCP tools, plus two bundled scripts: one for
 the API-key checks MCP can't reach, and one that compares deployment processes.
 The per-check logic,
@@ -50,7 +51,24 @@ read it before running checks.
    | `excludeProjects`, `excludeProjectsRegex`, `excludeProjectsExcept` | none | project filtering for project-based checks |
    | `variableNameRegex`, `targetNameRegex`, `targetRoleRegex`, `lifecycleNameRegex`, `projectReleaseTemplateRegex`, `projectStepWorkerPoolRegex`, `containerImageRegex` | empty | naming checks — **skip the check when its regex is empty** |
    If the repo has an `octolint.yaml`, read it for these values.
-3. Tell the user the scope (space, checks, limits) in one line, then start.
+3. `OctoLintProcessTemplateCandidates` is **opt-in**: it compares every
+   project's deployment process with every other, which adds time on large
+   instances, and its findings are suggestions rather than problems. Run it only
+   if the user wants it:
+   - If they already asked for it (named the check, asked about process
+     templates or similar processes, or listed it in `onlyTests`), run it
+     without asking.
+   - If they excluded it (`skipTests`, or `onlyTests` without it), or asked for
+     a narrower audit that leaves it out (for example "only the security
+     checks"), don't run it and don't ask.
+   - Otherwise, ask once, in the same message as any other Step 1 question:
+     "Do you also want me to look for process template candidates? That's
+     projects whose deployment processes run the same steps in roughly the same
+     order, so the shared steps could become one process template. It compares
+     every project's process, so it adds time on large instances." If the user
+     doesn't answer or declines, don't run it.
+4. Tell the user the scope (space, checks, limits, and whether the process
+   template comparison is included) in one line, then start.
 
 ## Step 2 — Gather shared data once
 
@@ -124,8 +142,8 @@ checks in one pass; use `--checks` to pick one. It reads credentials from
 `OCTOPUS_API_KEY`, `OCTOPUS_CLI_API_KEY` or `OCTOPUS_ACCESS_TOKEN`. Never ask for
 a key in chat. Details are in `references/checks.md`.
 
-`OctoLintProcessTemplateCandidates` compares deployment processes with the
-bundled `scripts/process_similarity.py`. Build its signature file (step kinds
+If the user opted in (Step 1), `OctoLintProcessTemplateCandidates` compares
+deployment processes with the bundled `scripts/process_similarity.py`. Build its signature file (step kinds
 only, no property values) from the processes already fetched for the other
 checks, covering every space in the audit at once, run the script, then delete
 the file. Details are in `references/checks.md`.
@@ -153,7 +171,7 @@ item 2
 ```
 
 Then a summary table: check ID, category, result (OK / Warning / Error / Not
-run — no credentials / Skipped — no regex), finding count. Put warnings first, then errors,
+run — no credentials / Skipped — no regex / Skipped — not requested), finding count. Put warnings first, then errors,
 then OK. Note any scan limits that truncated the scan (for example "scanned 100
 of 312 projects"), and carry over each check's caveats (unused-variable
 detection is naive text search and has false positives).
