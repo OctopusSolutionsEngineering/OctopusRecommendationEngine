@@ -61,12 +61,16 @@ read it before running checks.
    - If they excluded it (`skipTests`, or `onlyTests` without it), or asked for
      a narrower audit that leaves it out (for example "only the security
      checks"), don't run it and don't ask.
-   - Otherwise, ask once, in the same message as any other Step 1 question:
-     "Do you also want me to look for process template candidates? That's
-     projects whose deployment processes run the same steps in roughly the same
-     order, so the shared steps could become one process template. It compares
-     every project's process, so it adds time on large instances." If the user
-     doesn't answer or declines, don't run it.
+   - Otherwise, ask once, in the same message as any other Step 1 question.
+     Use **exactly** the text below, word for word, as its own paragraph. Don't
+     reword, shorten, translate or merge it with another question, so users
+     always see the same question:
+
+     > Do you also want me to look for process template candidates? That's projects whose deployment processes run the same steps in roughly the same order, so the shared steps could become one process template. It compares every project's process, so it adds time on large instances. (yes/no)
+
+     If your client has a tool for asking the user questions, pass this text
+     unchanged as the question, with the options "Yes" and "No". Run the check
+     only on a clear yes; if the user declines or doesn't answer, don't run it.
 4. Tell the user the scope (space, checks, limits, and whether the process
    template comparison is included) in one line, then start.
 
