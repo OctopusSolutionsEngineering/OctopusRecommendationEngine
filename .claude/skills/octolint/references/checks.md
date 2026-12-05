@@ -338,6 +338,9 @@ on its own because an autonomous agent with admin rights is the highest-risk cas
 Not in the Octolint binary. Finds projects whose deployment processes run the
 same steps in roughly the same order, so the shared steps could become one
 Platform Hub process template (step type `Octopus.ProcessTemplate`).
+- **Opt-in:** run it only when the user asks for it or says yes to the
+  question in SKILL.md Step 1. Otherwise report it as
+  `Skipped — not requested`.
 - Data: deployment processes of the projects (bulk
   `deploymentprocesses?ids=...`; version-controlled projects one by one at the
   default branch). Skip disabled projects. Deployment processes only, not
