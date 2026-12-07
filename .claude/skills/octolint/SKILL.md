@@ -96,6 +96,12 @@ checks need):
 | Runbooks | `execute GET /api/{spaceId}/runbooks?take=1000` |
 | Subscriptions | `execute GET /api/{spaceId}/subscriptions/all` |
 
+`take=1000` is the page size, not a cap on the total. Page every call in this
+table: follow `Links["Page.Next"]` until there is no next page, so a space with
+more than 1000 projects (or targets, tenants, ...) is read in full. The `/all`
+endpoints return everything in one response. Scan limits apply later, to the
+per-check work, not to these lists.
+
 Apply the project filters (`excludeProjects*`) and the per-check scan limit
 before per-project work. Skip disabled projects where the check says so.
 
