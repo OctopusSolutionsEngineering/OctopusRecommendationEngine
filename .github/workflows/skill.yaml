@@ -69,11 +69,15 @@ jobs:
         run: zip -r ../../octolint_claude_skill.zip octolint -x '*/__pycache__/*' '*.pyc'
         working-directory: .claude/skills
       # The "skill-" tag prefix keeps these releases apart from the Go binary's.
+      # Main gets a short tag and name ("skill-1.0.326", "Claude Skill 1.0.326"): GitVersion gives each main
+      # commit its own version. A re-run of the same commit reuses that release and replaces its asset.
+      # Branch and pull request drafts keep the branch label and run number in theirs, so they can never take
+      # a version main will use later.
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: skill-${{ steps.determine_version.outputs.semVer }}+run${{ github.run_number }}-attempt${{ github.run_attempt }}
-          name: Claude Skill ${{ steps.determine_version.outputs.semVer }} Run ${{ github.run_number }} Attempt ${{ github.run_attempt }}
+          tag_name: ${{ github.ref == 'refs/heads/main' && format('skill-{0}', steps.determine_version.outputs.semVer) || format('skill-{0}+run{1}-attempt{2}', steps.determine_version.outputs.semVer, github.run_number, github.run_attempt) }}
+          name: ${{ github.ref == 'refs/heads/main' && format('Claude Skill {0}', steps.determine_version.outputs.semVer) || format('Claude Skill {0} Run {1} Attempt {2}', steps.determine_version.outputs.semVer, github.run_number, github.run_attempt) }}
           target_commitish: ${{ github.sha }}
           draft: ${{ github.ref == 'refs/heads/main' && 'false' || 'true' }}
           prerelease: ${{ github.ref == 'refs/heads/main' && 'false' || 'true' }}
