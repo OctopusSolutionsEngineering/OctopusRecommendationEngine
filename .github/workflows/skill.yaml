@@ -3,7 +3,10 @@
 name: Claude Skill Build
 'on':
   workflow_dispatch: {}
-  push: {}
+  # Branches only: publishing a release creates its tag, and a build of that tag has nothing to release
+  # (GitVersion also fails on it).
+  push:
+    branches: ['**']
   pull_request: {}
 jobs:
   unit-tests:
