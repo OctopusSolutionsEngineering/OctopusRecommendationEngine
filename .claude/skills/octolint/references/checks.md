@@ -74,10 +74,10 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
 `security/octopus_perpetual_api_keys_check.go`
 - Not reachable through MCP: the server's `execute` tool denylists API-key
   endpoints (`sensitivePath`). Run the bundled script instead, which calls the
-  REST API directly with GET requests only and runs both API-key checks
-  (this one and `OctoLintFullAccessAgentKeys`) in one pass:
+  REST API directly with GET requests only and runs its three checks (this
+  one, `OctoLintFullAccessAgentKeys` and `OctoLintFailedLogins`) in one pass:
   ```
-  py|python3 <skill dir>/scripts/api_key_checks.py --url <server URL>
+  py|python3 <skill dir>/scripts/api_key_checks.py --url <server URL> --days <failedLoginDays>
   ```
   (`--checks OctoLintPerpetualApiKeys` for this check alone, `--json` for
   structured output). It lists all users, reads `/api/users/{id}/apikeys`, and
@@ -99,8 +99,9 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
   MCP server says it is connected to, or `OCTOPUS_URL` / `OCTOPUS_CLI_SERVER`.
 - Listing every user's keys needs admin-level permission to view users; users
   the key can't read are skipped and counted on the `#` summary line.
-- Exit 0 = ran (OK or Warning); exit 2 = could not run (report as Error with
-  the printed reason).
+- Exit 0 = ran (OK or Warning; a single check that couldn't run prints
+  `[CheckId] Error: ...` and the others still report); exit 2 = nothing could
+  run (report each selected check as Error with the printed reason).
 
 ### OctoLintFullAccessAgentKeys (skill-only)
 Not in the Octolint binary. Runs in the same `scripts/api_key_checks.py` pass
@@ -114,6 +115,46 @@ credential, permission and exit-code rules as `OctoLintPerpetualApiKeys`.
   including writes and deletes. Agent keys should use the narrowest access
   level that does the job, and should expire.
 - Message: `The following AI agent API keys have full access. Consider issuing agent keys with a narrower access level:` — lines `API-ABCD... (username, purpose: X, expires YYYY-MM-DD | never expires)`.
+
+### OctoLintFailedLogins (skill-only)
+Not in the Octolint binary. Runs in the same `scripts/api_key_checks.py` pass
+(`--checks OctoLintFailedLogins` for this check alone), with the same
+credential rules as `OctoLintPerpetualApiKeys`. Option `failedLoginDays`
+(default 30), passed as `--days`.
+- Data: the server-wide audit log, `GET /api/events` with
+  `eventCategories=LoginFailed,LoginBanned,IpAddressBanned` and `from` = now −
+  `failedLoginDays`, paged. Login events belong to no space. Reading them needs
+  permission to view events; if that is refused, this check reports **Error**
+  and the other two still run.
+- `LoginFailed` messages read `Login failed for <name> from <ip>`. Attempts are
+  grouped by category, name (case ignored) and IP address, most attempts first.
+  Each `<name>` is classified:
+  - **Username or email.** Matched to an Octopus user by username or email
+    (`user X`). Failing that, the account part of `DOMAIN\user` or
+    `user@domain` is matched against the same part of each user's username and
+    email (`probably user X`, only when exactly one user matches). Otherwise
+    `no Octopus user has this username or email`: a mistyped name, a user who
+    has never signed in through that provider, or someone guessing names.
+  - **API key** (`API-` followed by 8 or more letters or digits). Someone, or a
+    script, sent an API key as the username. The script reads every user's keys
+    (only when such an attempt exists) and names the user whose key hint the
+    key starts with: valid, expired, several candidates, or none (deleted, or
+    from another server). **A valid key here is a Fix first item**: the audit
+    log message holds the full key, readable by anyone who can view events.
+    Revoke it.
+  - **Unexpanded variable** (`${X}`, `$(X)`, `$X`, `#{X}`, `%X%`, `{{X}}`). A
+    script sent its placeholder instead of the credential; when the name looks
+    like a credential (API key, token, secret, password), it says so. Use the IP
+    address to find the script.
+- When the event itself names a key (`ApiKeyId` or `ApiKeyHint`) or a user
+  (`UserId` other than `users-system`), that is used instead: the log already
+  says who it was. `LoginBanned` and `IpAddressBanned` events are listed with
+  their category in front; an IP ban shows its message as is.
+- Full keys are never printed: anything shaped like a key is cut to its first
+  8 characters, the length Octopus shows as a hint.
+- Message: `The following logins failed in the last N days:` — lines
+  `name from ip: N attempts, last YYYY-MM-DD (user X | probably user X | no Octopus user has this username or email | API key of X, purpose: Y[, expired | , still valid...] | an unexpanded variable...)`.
+  OK: `No failed logins in the last N days`.
 
 ### Administrative access (shared definition for the two checks below)
 An account has **administrative access** if its *effective* permissions (all
