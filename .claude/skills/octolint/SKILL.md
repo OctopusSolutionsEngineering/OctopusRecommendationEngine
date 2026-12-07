@@ -102,6 +102,12 @@ more than 1000 projects (or targets, tenants, ...) is read in full. The `/all`
 endpoints return everything in one response. Scan limits apply later, to the
 per-check work, not to these lists.
 
+For large datasets, an `/all` endpoint may be less performant than the paged
+method: the server builds the whole list in one response, which can be slow or
+time out. When a list is large (for example thousands of accounts or project
+groups), use the paged endpoint instead (the same path without `/all`, with
+`take` and `Links["Page.Next"]`), and tell the user why.
+
 Apply the project filters (`excludeProjects*`) and the per-check scan limit
 before per-project work. Skip disabled projects where the check says so.
 
