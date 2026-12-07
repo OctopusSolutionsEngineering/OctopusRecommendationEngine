@@ -108,6 +108,9 @@ EVENTS = [
      "IpAddress": "10.0.0.5", "Message": "Login banned for deployer"},
     {"Category": "IpAddressBanned", **SYSTEM, "Occurred": days_ago(12), "IpAddress": "203.0.113.9",
      "Message": "IP address 203.0.113.9 banned"},
+    # Current Octopus versions mask a key in the message, keeping its first 8 characters.
+    login_failed(ADMIN_KEY[:8] + "•" * 8, 13, ip="10.0.0.8"),    # admin's key, sent in a request header
+    login_failed(UNKNOWN_KEY[:8] + "•" * 8, 14, ip="10.0.0.8"),  # a key no user owns
     login_failed("admin", 45),                      # outside the default 30-day window
 ]
 
@@ -302,20 +305,25 @@ class FailedLoginTests(ServerTestCase):
         return checks[FAILED]
 
     def by_identity(self, *args):
-        return {(f["category"], f["identity"]): f for f in self.findings(*args)["findings"]}
+        """Findings by (category, name); key attempts from 10.0.0.8 (masked keys) are left out, see by_ip."""
+        return {(f["category"], f["identity"]): f for f in self.findings(*args)["findings"]
+                if f["ipAddress"] != "10.0.0.8"}
+
+    def by_ip(self, ip):
+        return {f["identity"]: f for f in self.findings()["findings"] if f["ipAddress"] == ip}
 
     def test_result_and_window(self):
         check = self.findings()
         self.assertEqual(check["result"], "Warning")
         self.assertEqual(check["days"], 30)
-        # The server returned 13 events; the one 45 days old is outside the window.
-        self.assertEqual(check["eventsRead"], 13)
-        self.assertEqual(sum(f["attempts"] for f in check["findings"]), 12)
+        # The server returned 15 events; the one 45 days old is outside the window.
+        self.assertEqual(check["eventsRead"], 15)
+        self.assertEqual(sum(f["attempts"] for f in check["findings"]), 14)
 
     def test_days_option(self):
         check = self.findings("--days", "60")
         self.assertEqual(check["days"], 60)
-        self.assertEqual(sum(f["attempts"] for f in check["findings"]), 13)
+        self.assertEqual(sum(f["attempts"] for f in check["findings"]), 15)
         query = next(parse_qs(urlparse(p).query) for _, p, _ in FakeOctopus.requests if p.startswith("/api/events"))
         sent = datetime.datetime.fromisoformat(query["from"][0].replace("Z", "+00:00"))
         expected = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=60)
@@ -347,6 +355,18 @@ class FailedLoginTests(ServerTestCase):
         self.assertEqual(key["apiKey"]["source"], "message")
         self.assertEqual(key["apiKey"]["owners"], [{"key": "API-ADM...", "username": "admin", "purpose": "CLI",
                                                     "expires": None, "status": "valid"}])
+        self.assertTrue(key["apiKey"]["fullKeyInLog"])
+
+    def test_masked_key_is_attributed_by_hint(self):
+        # As current Octopus versions log a key sent in a request header: "API-ADMQ••••••••".
+        key = self.by_ip("10.0.0.8")["API-ADM..."]
+        self.assertEqual(key["kind"], "apiKey")
+        self.assertEqual([(o["username"], o["status"]) for o in key["apiKey"]["owners"]], [("admin", "valid")])
+        self.assertFalse(key["apiKey"]["fullKeyInLog"], "a masked key is only its hint, not the full key")
+
+    def test_masked_key_no_user_owns(self):
+        key = self.by_ip("10.0.0.8")[UNKNOWN_KEY[:8] + "..."]
+        self.assertEqual((key["kind"], key["apiKey"]["owners"]), ("apiKey", []))
 
     def test_expired_key(self):
         key = self.by_identity()[("LoginFailed", "API-OLD...")]
@@ -387,6 +407,8 @@ class FailedLoginTests(ServerTestCase):
             "(no Octopus user has this username or email)",
             f"API-ADM... from 10.0.0.5: 1 attempt, last {days_ago(5)[:10]} (API key of admin, purpose: CLI, "
             "still valid. The audit log message holds the full key: revoke it)",
+            f"API-ADM... from 10.0.0.8: 1 attempt, last {days_ago(13)[:10]} (API key of admin, purpose: CLI, "
+            "still valid)",
             f"API-ZZZZ... from 10.0.0.5: 1 attempt, last {days_ago(6)[:10]} (API key; no key on this server "
             "matches it (deleted, or from another server))",
             f"API-OLD... from 10.0.0.5: 1 attempt, last {days_ago(7)[:10]} (API key of admin, purpose: Old, "
@@ -397,7 +419,7 @@ class FailedLoginTests(ServerTestCase):
             f"IpAddressBanned: IP address 203.0.113.9 banned: 1 time, last {days_ago(12)[:10]}",
         ]:
             self.assertIn(expected, lines)
-        self.assertEqual(lines[-1], "# read 13 login events from the last 30 days")
+        self.assertEqual(lines[-1], "# read 15 login events from the last 30 days")
 
     def test_full_keys_never_printed(self):
         for args in ([], ["--json"]):

@@ -135,13 +135,18 @@ credential rules as `OctoLintPerpetualApiKeys`. Option `failedLoginDays`
     email (`probably user X`, only when exactly one user matches). Otherwise
     `no Octopus user has this username or email`: a mistyped name, a user who
     has never signed in through that provider, or someone guessing names.
-  - **API key** (`API-` followed by 8 or more letters or digits). Someone, or a
-    script, sent an API key as the username. The script reads every user's keys
-    (only when such an attempt exists) and names the user whose key hint the
-    key starts with: valid, expired, several candidates, or none (deleted, or
-    from another server). **A valid key here is a Fix first item**: the audit
-    log message holds the full key, readable by anyone who can view events.
-    Revoke it.
+  - **API key** (`API-` followed by 4 or more letters or digits, optionally
+    masked). A request sent an API key Octopus refused, in the `X-Octopus-ApiKey`
+    header or typed as a username. Current Octopus versions log the key masked to
+    its first 8 characters (`Login failed for API-KN1D•••••••• from <ip>`),
+    which is the same length as a key's hint. The script reads every user's keys
+    (only when such an attempt exists) and names the user whose key hint matches:
+    valid, expired, several candidates, or none (deleted, or from another
+    server). A valid key that failed is worth a look: the key is right but
+    something else refused it, or a different key shares its hint. If a server
+    logs the key **unmasked** (24 or more characters), a valid one is a **Fix
+    first** item: the audit log message holds the full key, readable by anyone
+    who can view events. Revoke it.
   - **Unexpanded variable** (`${X}`, `$(X)`, `$X`, `#{X}`, `%X%`, `{{X}}`). A
     script sent its placeholder instead of the credential; when the name looks
     like a credential (API key, token, secret, password), it says so. Use the IP

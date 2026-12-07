@@ -63,6 +63,11 @@ LOGIN_FAILED_MESSAGE = re.compile(r"^Login failed for (?P<identity>.*) from (?P<
 # Something shaped like an Octopus API key. Octopus keys are "API-" followed by 32 characters.
 API_KEY = re.compile(r"API-[A-Z0-9]{8,}", re.I)
 SHOWN_KEY_CHARACTERS = 8
+# A login name that is an API key. Current Octopus versions mask the key in the message, keeping the first 8
+# characters ("API-KN1D••••••••"); older ones may log it in full.
+LOGIN_API_KEY = re.compile(r"^(?P<visible>API-[A-Z0-9]{4,})(?P<mask>[•*.…]*)$", re.I)
+# How many characters of an unmasked key mean the log holds the whole key, not just its hint.
+FULL_KEY_CHARACTERS = 24
 # A variable reference a script sent without expanding: ${X}, $(X), $X, #{X}, %X%, {{X}}.
 PLACEHOLDER = re.compile(r"^(\$\{[^}]*\}|\$\([^)]*\)|\$[A-Za-z_][A-Za-z0-9_]*|#\{[^}]*\}|%[^%\s]+%|\{\{.*\}\})$")
 CREDENTIAL_NAME = re.compile(r"api.?key|token|secret|password", re.I)
@@ -200,18 +205,24 @@ def classify(event, users, get_keys, now):
         if not owners and event.get("Username") and (event.get("UserId") or "") not in SYSTEM_USER_IDS:
             owners = [{"key": shown, "username": event["Username"], "purpose": None, "expires": None,
                        "status": "unknown"}]
-        return shown, ip, "apiKey", None, {"source": "event", "owners": owners}, None
+        return shown, ip, "apiKey", None, {"source": "event", "owners": owners, "fullKeyInLog": False}, None
     if (event.get("UserId") or "") not in SYSTEM_USER_IDS and event.get("Username") and not identity:
         return event["Username"], ip, "user", event["Username"], None, None
 
     if not match:
         return redact(message), ip, "other", None, None, None
 
-    if API_KEY.fullmatch(identity):
-        owners = [key_owner(u, k, now) for u, k in get_keys()
-                  if key_hint(k) and identity.upper().startswith(key_hint(k).upper())]
-        shown = owners[0]["key"] if len(owners) == 1 else identity[:SHOWN_KEY_CHARACTERS] + "..."
-        return shown, ip, "apiKey", None, {"source": "message", "owners": owners}, None
+    login_key = LOGIN_API_KEY.match(identity)
+    if login_key:
+        # The key was sent in a request header or typed as a username. Match what the log shows against each
+        # key's hint: either may be the longer of the two.
+        visible = login_key.group("visible").upper()
+        owners = [key_owner(u, k, now) for u, k in get_keys() if key_hint(k)
+                  and (visible.startswith(key_hint(k).upper()) or key_hint(k).upper().startswith(visible))]
+        shown = owners[0]["key"] if len(owners) == 1 else visible[:SHOWN_KEY_CHARACTERS] + "..."
+        full_key_in_log = not login_key.group("mask") and len(visible) >= FULL_KEY_CHARACTERS
+        return shown, ip, "apiKey", None, {"source": "message", "owners": owners,
+                                           "fullKeyInLog": full_key_in_log}, None
 
     if PLACEHOLDER.match(identity):
         note = "an unexpanded variable: a script sent its placeholder instead of the value"
@@ -268,7 +279,7 @@ def describe_key(api_key):
     text = f"API key of {owner['username']}, purpose: {owner['purpose'] or 'none'}"
     if owner["status"] == "expired":
         text += ", expired"
-    elif owner["status"] == "valid" and api_key["source"] == "message":
+    elif owner["status"] == "valid" and api_key.get("fullKeyInLog"):
         text += ", still valid. The audit log message holds the full key: revoke it"
     elif owner["status"] == "valid":
         text += ", still valid"

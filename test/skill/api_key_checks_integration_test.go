@@ -351,9 +351,9 @@ func failedLogins(t *testing.T, container *test.OctopusContainer) error {
 		return err
 	}
 
-	// A request with an API key Octopus doesn't know. Octopus may or may not record it; either way the script
-	// must not print it.
-	// Built at runtime, so the source holds nothing that looks like a key to secret scanners.
+	// A request with an API key Octopus doesn't know, in the header. Octopus records it as a failed login, with the
+	// key masked to its first 8 characters. Built at runtime, so the source holds nothing that looks like a key to
+	// secret scanners.
 	unknownKey := "API-" + strings.Repeat("Z", 24) + "OCTOLINT"
 	request, err := http.NewRequest(http.MethodGet, container.URI+"/api/users/me", nil)
 	if err != nil {
@@ -389,10 +389,13 @@ func failedLogins(t *testing.T, container *test.OctopusContainer) error {
 			check.Days)
 	}
 
-	var passwordFinding, keyFinding *failedLoginFinding
+	var passwordFinding, keyFinding, unknownKeyFinding *failedLoginFinding
 	for i, f := range check.Findings {
 		if f.Category != "LoginFailed" {
 			continue
+		}
+		if f.Kind == "apiKey" && f.Identity == unknownKey[:8]+"..." {
+			unknownKeyFinding = &check.Findings[i]
 		}
 		if f.Kind == "username" && strings.EqualFold(f.Identity, person.Username) {
 			passwordFinding = &check.Findings[i]
@@ -426,6 +429,15 @@ func failedLogins(t *testing.T, container *test.OctopusContainer) error {
 	if owner.Username != person.Username || owner.Status != "valid" || keyFinding.ApiKey.Source != "message" {
 		return fmt.Errorf("the pasted key was attributed to %s (%s, from the %s), expected %s (valid, from the message)",
 			owner.Username, owner.Status, keyFinding.ApiKey.Source, person.Username)
+	}
+
+	if unknownKeyFinding == nil {
+		return fmt.Errorf("%s did not report the request with an unknown API key as a key attempt:\n%s",
+			failedLoginsCheck, jsonOut)
+	}
+	if len(unknownKeyFinding.ApiKey.Owners) != 0 {
+		return fmt.Errorf("%s attributed an unknown API key to %d keys, expected none:\n%s", failedLoginsCheck,
+			len(unknownKeyFinding.ApiKey.Owners), jsonOut)
 	}
 
 	if !strings.HasPrefix(textOut, "["+failedLoginsCheck+"] The following logins failed in the last 7 days:") {
