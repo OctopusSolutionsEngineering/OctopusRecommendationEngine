@@ -64,9 +64,9 @@ The assistant asks which space to audit, and whether to also look for process te
 
 You can narrow the audit in plain language, for example `/octolint run only the security checks on the Production space`. To include the process template comparison without being asked, say so, for example `/octolint audit the Default space, including process template candidates`.
 
-## Optional: run the API key checks
+## Optional: run the API key and failed login checks
 
-The Octopus MCP server can't read API keys, so the two API key checks show as **Not run** in the report. To run them, set a key in your own terminal (never in the chat) and run the bundled script from the `octolint` folder. The key's account must be able to view all users, such as an Octopus administrator.
+The Octopus MCP server can't read API keys, so three checks show as **Not run** in the report: the two API key checks, and the failed login check, which names the owner of any API key used in a failed login. To run them, set a key in your own terminal (never in the chat) and run the bundled script from the `octolint` folder. The key's account must be able to view all users and the audit log, such as an Octopus administrator.
 
 ```bash
 export OCTOPUS_API_KEY="API-XXXXXXXX"
@@ -74,3 +74,5 @@ python3 scripts/api_key_checks.py --url https://your-octopus-instance.com
 ```
 
 On Windows, use `$env:OCTOPUS_API_KEY = "API-XXXXXXXX"` and `py` instead of `python3`.
+
+The failed login check scans the last 30 days of the audit log. To change that, add `--days`, for example `--days 90`, or ask the assistant for a different number of days.
