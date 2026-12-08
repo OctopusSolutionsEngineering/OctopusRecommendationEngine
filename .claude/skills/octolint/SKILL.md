@@ -5,16 +5,15 @@ description: Audit an Octopus Deploy space for configuration problems and best-p
 
 # Octolint via the Octopus MCP server
 
-This skill reproduces the 31 checks of Octolint (this repository), plus four
+This skill reproduces the 31 checks of Octolint (this repository), plus nine
 skill-only checks: three for security (`OctoLintFullAccessAgentKeys`,
-`OctoLintAdminServiceAccounts`, `OctoLintAdminAgentServiceAccounts`) and one
+`OctoLintAdminServiceAccounts`, `OctoLintAdminAgentServiceAccounts`) and six
 for organization (`OctoLintProcessTemplateCandidates`, run only when the user
-opts in). It is a read-only audit
-driven through the `octopusdeploy` MCP tools, plus two bundled scripts: one for
-the API-key checks MCP can't reach, and one that compares deployment processes.
-The per-check logic,
-thresholds and messages are in [references/checks.md](references/checks.md) —
-read it before running checks.
+opts in, and five Platform Hub policy and process-template checks). It is a
+read-only audit driven through the `octopusdeploy` MCP tools, plus two bundled
+scripts: one for the API-key checks MCP can't reach, and one that compares
+deployment processes. The per-check logic, thresholds and messages are in
+[references/checks.md](references/checks.md) — read it before running checks.
 
 ## Ground rules
 

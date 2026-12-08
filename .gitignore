@@ -33,3 +33,4 @@ dependencyUpdates.txt
 **/.terraform.lock.hcl
 
 octolint.yaml
+octolint.zip

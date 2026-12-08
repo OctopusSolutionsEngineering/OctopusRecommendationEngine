@@ -378,6 +378,64 @@ Platform Hub process template (step type `Octopus.ProcessTemplate`).
   - Projects that already call the same process template match on that step,
     which is expected.
 
+### OctoLintPlatformHubPolicyCount (skill-only)
+Not in the Octolint binary. Checks that the space uses Platform Hub policies.
+- Discover the Platform Hub policy collection endpoint with `grep_llms_txt`;
+  use `describe_contract` to confirm its response shape, then read it with
+  `execute GET`. Page the collection if the endpoint supports pagination.
+- Count the policies returned for the space. Flag if fewer than 2 are defined.
+- Message: `The space has fewer than 2 Platform Hub policies defined (found N):`
+
+### OctoLintPlatformHubPoliciesEnabled (skill-only)
+Not in the Octolint binary. Checks that all defined Platform Hub policies are
+enabled.
+- Use the policy collection and contract described for
+  `OctoLintPlatformHubPolicyCount`. Identify the enabled-state field from the
+  contract; do not infer enabled status from a policy's presence or name.
+- Report each policy whose enabled-state field is false. If the field is absent
+  or cannot be read, report the check as Error rather than treating the policy
+  as enabled.
+- Message: `The following Platform Hub policies are not enabled:`
+
+### OctoLintPlatformHubProcessTemplateCount (skill-only)
+Not in the Octolint binary. Checks that at least one Platform Hub process
+template is defined.
+- Discover the Platform Hub process-template collection endpoint with
+  `grep_llms_txt`; use `describe_contract` to confirm its response shape, then
+  read it with `execute GET`. Page the collection if the endpoint supports
+  pagination.
+- Flag if the collection is empty.
+- Message: `No Platform Hub process templates are defined.`
+
+### OctoLintPlatformHubProcessTemplatesPublished (skill-only)
+Not in the Octolint binary. Checks that defined Platform Hub process templates
+are published.
+- Use the process-template collection and contract described for
+  `OctoLintPlatformHubProcessTemplateCount`. Determine publication state from
+  the contract; do not assume that a draft or an unpublished version is
+  published.
+- Report each template that is not published. If publication state cannot be
+  determined, report the check as Error rather than treating it as published.
+- Message: `The following Platform Hub process templates are not published:`
+
+### OctoLintPlatformHubProcessTemplatesUsed (skill-only)
+Not in the Octolint binary. Checks that published Platform Hub process
+templates are referenced by deployment processes.
+- Compare the published templates with deployment processes across the audited
+  space(s), using the process data already gathered for
+  `OctoLintProcessTemplateCandidates`. Include version-controlled projects at
+  their default branch and skip disabled projects.
+- Templates may be shared across spaces. Check every accessible space where a
+  template can be used; if the audit cannot cover all such spaces, describe
+  findings as unused only within the audited scope.
+- Match references using the template identifier or slug specified by the
+  process-template and deployment-process contracts. Do not count draft or
+  unpublished templates as unused.
+- Report each published template with no matching deployment-process
+  reference. If process data is incomplete, report the check as Error or mark
+  the affected scope as incomplete; do not claim those templates are unused.
+- Message: `The following published Platform Hub process templates are not used by any deployment process:`
+
 ### OctoRecLifecycleRetention
 `organization/octopus_lifecycle_retention_policy_check.go`
 - Data: lifecycles. Flag a lifecycle if `ReleaseRetentionPolicy.ShouldKeepForever`
