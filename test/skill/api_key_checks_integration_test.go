@@ -16,11 +16,13 @@
 package skill
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,8 +36,9 @@ import (
 )
 
 const (
-	perpetualCheck = "OctoLintPerpetualApiKeys"
-	agentCheck     = "OctoLintFullAccessAgentKeys"
+	perpetualCheck    = "OctoLintPerpetualApiKeys"
+	agentCheck        = "OctoLintFullAccessAgentKeys"
+	failedLoginsCheck = "OctoLintFailedLogins"
 )
 
 // octopus is the server shared by every test in the package.
@@ -247,6 +250,203 @@ func apiKeyChecksScript(container *test.OctopusContainer) error {
 	// Never print secrets: neither the new keys nor the key the script authenticated with.
 	for _, secret := range []string{noExpiryKey.APIKey, expiringKey.APIKey, test.ApiKey} {
 		if secret != "" && (strings.Contains(jsonOut, secret) || strings.Contains(textOut, secret)) {
+			return errors.New("the script printed a full API key")
+		}
+	}
+
+	return nil
+}
+
+type failedLoginFinding struct {
+	Category    string  `json:"category"`
+	Identity    string  `json:"identity"`
+	Kind        string  `json:"kind"`
+	Attempts    int     `json:"attempts"`
+	MatchedUser *string `json:"matchedUser"`
+	ApiKey      *struct {
+		Source string `json:"source"`
+		Owners []struct {
+			Key      string  `json:"key"`
+			Username string  `json:"username"`
+			Purpose  *string `json:"purpose"`
+			Status   string  `json:"status"`
+		} `json:"owners"`
+	} `json:"apiKey"`
+}
+
+type failedLoginsResult struct {
+	Checks []struct {
+		Check      string               `json:"check"`
+		Result     string               `json:"result"`
+		Days       int                  `json:"days"`
+		EventsRead int                  `json:"eventsRead"`
+		Findings   []failedLoginFinding `json:"findings"`
+	} `json:"checks"`
+}
+
+// failLogin sends a username and password login that Octopus refuses, which it records as a LoginFailed event.
+func failLogin(serverUrl string, username string) error {
+	body, err := json.Marshal(map[string]any{"Username": username, "Password": "not-the-password", "RememberMe": false})
+	if err != nil {
+		return err
+	}
+	response, err := http.Post(serverUrl+"/api/users/login", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 400 {
+		return fmt.Errorf("a login with the wrong password returned HTTP %d", response.StatusCode)
+	}
+	return nil
+}
+
+func TestFailedLoginsCheck(t *testing.T) {
+	t.Parallel()
+	if err := failedLogins(t, octopus); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func failedLogins(t *testing.T, container *test.OctopusContainer) error {
+	octopusClient, err := octoclient.CreateClient(container.URI, "", test.ApiKey)
+	if err != nil {
+		return err
+	}
+
+	// Arrange: a person's account, and an API key of theirs that someone pastes into the login form.
+	allUsers, err := octopusClient.Users.GetAll()
+	if err != nil {
+		return err
+	}
+	var person *users.User
+	for _, user := range allUsers {
+		if !user.IsService && user.Username != "guest" {
+			person = user
+			break
+		}
+	}
+	if person == nil {
+		return errors.New("the server has no user who isn't a service account or guest")
+	}
+
+	expires := time.Now().UTC().Add(30 * 24 * time.Hour).Truncate(time.Second)
+	pastedKey, err := octopusClient.APIKeys.Create(&users.CreateAPIKey{
+		Purpose: "octolint skill test - pasted into login",
+		UserID:  person.ID,
+		Expires: &expires,
+	})
+	if err != nil {
+		return err
+	}
+	if pastedKey.APIKey == "" {
+		return errors.New("the server didn't return the new API key")
+	}
+
+	// Act: one failed login per case, so the server's brute-force protection isn't triggered.
+	if err := failLogin(container.URI, person.Username); err != nil {
+		return err
+	}
+	if err := failLogin(container.URI, pastedKey.APIKey); err != nil {
+		return err
+	}
+
+	// A request with an API key Octopus doesn't know, in the header. Octopus records it as a failed login, with the
+	// key masked to its first 8 characters. Built at runtime, so the source holds nothing that looks like a key to
+	// secret scanners.
+	unknownKey := "API-" + strings.Repeat("Z", 24) + "OCTOLINT"
+	request, err := http.NewRequest(http.MethodGet, container.URI+"/api/users/me", nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("X-Octopus-ApiKey", unknownKey)
+	if response, err := http.DefaultClient.Do(request); err == nil {
+		_ = response.Body.Close()
+	}
+
+	jsonOut, err := runScript(container.URI, "--checks", failedLoginsCheck, "--json")
+	if err != nil {
+		return err
+	}
+	textOut, err := runScript(container.URI, "--checks", failedLoginsCheck, "--days", "7")
+	if err != nil {
+		return err
+	}
+	// Shows in the test log what this Octopus version records, which helps when its event messages change.
+	t.Log(textOut)
+
+	// Assert
+	result := failedLoginsResult{}
+	if err := json.Unmarshal([]byte(jsonOut), &result); err != nil {
+		return fmt.Errorf("the script's JSON output did not parse: %w\n%s", err, jsonOut)
+	}
+	if len(result.Checks) != 1 || result.Checks[0].Check != failedLoginsCheck {
+		return fmt.Errorf("expected only %s to run:\n%s", failedLoginsCheck, jsonOut)
+	}
+	check := result.Checks[0]
+	if check.Result != "Warning" || check.Days != 30 {
+		return fmt.Errorf("%s returned %s over %d days, expected Warning over 30", failedLoginsCheck, check.Result,
+			check.Days)
+	}
+
+	var passwordFinding, keyFinding, unknownKeyFinding *failedLoginFinding
+	for i, f := range check.Findings {
+		if f.Category != "LoginFailed" {
+			continue
+		}
+		if f.Kind == "apiKey" && f.Identity == unknownKey[:8]+"..." {
+			unknownKeyFinding = &check.Findings[i]
+		}
+		if f.Kind == "username" && strings.EqualFold(f.Identity, person.Username) {
+			passwordFinding = &check.Findings[i]
+		}
+		if f.Kind == "apiKey" && f.ApiKey != nil {
+			for _, owner := range f.ApiKey.Owners {
+				if owner.Purpose != nil && *owner.Purpose == pastedKey.Purpose {
+					keyFinding = &check.Findings[i]
+				}
+			}
+		}
+	}
+
+	if passwordFinding == nil {
+		return fmt.Errorf("%s did not report the failed login for %s:\n%s", failedLoginsCheck, person.Username, jsonOut)
+	}
+	if passwordFinding.MatchedUser == nil || *passwordFinding.MatchedUser != person.Username {
+		return fmt.Errorf("%s did not match the failed login to user %s:\n%s", failedLoginsCheck, person.Username,
+			jsonOut)
+	}
+
+	if keyFinding == nil {
+		return fmt.Errorf("%s did not attribute the pasted API key to %s:\n%s", failedLoginsCheck, person.Username,
+			jsonOut)
+	}
+	if len(keyFinding.ApiKey.Owners) != 1 {
+		return fmt.Errorf("the pasted key's hint matched %d keys, expected 1:\n%s", len(keyFinding.ApiKey.Owners),
+			jsonOut)
+	}
+	owner := keyFinding.ApiKey.Owners[0]
+	if owner.Username != person.Username || owner.Status != "valid" || keyFinding.ApiKey.Source != "message" {
+		return fmt.Errorf("the pasted key was attributed to %s (%s, from the %s), expected %s (valid, from the message)",
+			owner.Username, owner.Status, keyFinding.ApiKey.Source, person.Username)
+	}
+
+	if unknownKeyFinding == nil {
+		return fmt.Errorf("%s did not report the request with an unknown API key as a key attempt:\n%s",
+			failedLoginsCheck, jsonOut)
+	}
+	if len(unknownKeyFinding.ApiKey.Owners) != 0 {
+		return fmt.Errorf("%s attributed an unknown API key to %d keys, expected none:\n%s", failedLoginsCheck,
+			len(unknownKeyFinding.ApiKey.Owners), jsonOut)
+	}
+
+	if !strings.HasPrefix(textOut, "["+failedLoginsCheck+"] The following logins failed in the last 7 days:") {
+		return fmt.Errorf("unexpected text output:\n%s", textOut)
+	}
+
+	// Never print secrets: not the pasted key, the unknown key, or the key the script authenticated with.
+	for _, secret := range []string{pastedKey.APIKey, unknownKey, test.ApiKey} {
+		if strings.Contains(jsonOut, secret) || strings.Contains(textOut, secret) {
 			return errors.New("the script printed a full API key")
 		}
 	}
