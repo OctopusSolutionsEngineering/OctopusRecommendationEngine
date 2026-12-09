@@ -36,6 +36,30 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
   treat it as zero steps. If the tool fails for a version-controlled project,
   fall back to `execute GET /api/{sid}/projects/{projectId}/{branch}/deploymentprocesses`
   with the plain branch name; it returns the same process.
+- **Bulk deployment processes**: `execute GET /api/{sid}/deploymentprocesses`
+  with `ids=<comma-separated DeploymentProcessIds>` and `take` = `"1000"`. The
+  response is paged, so without `take` a long ID list can be cut off; follow
+  `Links["Page.Next"]` if present.
+- **Where processes come from** (every check that reads deployment
+  processes): database-stored projects with the bulk call above,
+  version-controlled projects one by one with `get_deployment_process` at the
+  default branch. Fetch them once and share them across checks.
+- **Two process shapes**: the bulk call returns PascalCase throughout
+  (`Steps`, `Name`, `Actions`). `get_deployment_process` returns lowercase
+  step-level keys (`steps`, `name`, `actions`), but the action objects inside
+  keep PascalCase (`Name`, `ActionType`, `IsDisabled`, `Properties`). Handle
+  both when merging.
+- **Disabled step**: actions carry `IsDisabled`; steps have no disabled field
+  of their own in either shape. Treat a step as disabled when every one of its
+  actions is disabled.
+- **Reading saved responses**: when a script reads a response the client saved
+  to a file, open it with `encoding='utf-8'`. Some responses (process
+  templates, for example) hold characters that Windows' default encoding
+  can't decode.
+- **Space prefix**: in a multi-space audit, prefix each finding line with the
+  space name and a colon (`Default: Project`). The exception is
+  `OctoLintProcessTemplateCandidates`, whose groups can span spaces: keep the
+  script's `Space/Project` names inside each group line.
 
 ---
 
@@ -382,8 +406,12 @@ on its own because an autonomous agent with admin rights is the highest-risk cas
 - Flag projects whose deployment process has ≥ 20 steps. Like the binary,
   count every top-level step, disabled ones included, and include disabled
   projects. Tag a disabled project `(project disabled)`, and add
-  `(N disabled)` when some of its steps are disabled.
-- Message: `The following projects have 20 or more steps:`
+  `(N disabled)` when some of its steps are disabled (see "Disabled step" in
+  the shared helpers).
+- Data: see "Where processes come from" in the shared helpers. Scan limit:
+  `maxProjectStepsProjects` (default 100).
+- Message: `The following projects have 20 or more steps:` — lines
+  `Project (N steps)`.
 
 ### OctoLintProcessTemplateCandidates (skill-only)
 Not in the Octolint binary. Finds projects whose deployment processes run the
@@ -401,7 +429,8 @@ Platform Hub process template (step type `Octopus.ProcessTemplate`).
   `space` field per project).
 - Build a **signature file** in the scratchpad holding only step kinds, never
   property values: per project, its enabled actions (skip `IsDisabled`
-  actions and disabled steps) in process order, each as
+  actions; a disabled step is then skipped too, since all its actions are) in
+  process order, each as
   `{"type": ActionType}`, plus `"template": Properties["Octopus.Action.Template.Id"]`
   and `"templateName"` (the step template's name, from
   `execute GET /api/{sid}/actiontemplates/all`) when the action uses a step
@@ -444,10 +473,12 @@ endpoints take a Git ref.
   `TotalItemsCount` have been read.
 - Policy versions, per policy:
   `execute GET /api/platformhub/policies/{slug}/versions/v2` with `take` =
-  `"1000"`. It is paged (30 per page by default): follow `Links["Page.Next"]`
-  until there is none, or the active version can be missed. Each item has
-  `Version` and `IsActive`. An empty list means the policy has never been
-  published.
+  `"1000"`. It is paged (30 per page by default) but has no `Links`: read
+  `TotalResults` and, while fewer items than that have been read, repeat with
+  `skip` = the number read so far, or the active version can be missed. Each
+  item has `Version` and `IsActive`, plus the full Rego, so the response can
+  be large: extract `Version` and `IsActive` only. An empty list means the
+  policy has never been published.
 - Process templates: `execute GET /api/platformhub/{gitRef}/processtemplates`
   with `take` = `"1000"`. The response is `ProcessTemplates[]` with
   `TotalResults`; each template has `Name` and `Slug`. Page with `skip` the same
@@ -543,7 +574,7 @@ templates are referenced by deployment processes.
     skip disabled ones. Reuse any deployment processes other checks already
     fetched (for example `OctoLintTooManySteps` or
     `OctoLintProjectDefaultStepNames`), then fetch the rest in bulk with
-    `execute GET /api/{sid}/deploymentprocesses` and
+    `execute GET /api/{sid}/deploymentprocesses` with `take` = `"1000"` and
     `ids=<comma-separated DeploymentProcessIds>`. Fetch version-controlled
     projects one by one with `get_deployment_process` at their default branch,
     as the shared helper at the top of this file says. Keep only the slugs and
@@ -653,50 +684,75 @@ at `Unhealthy`, where Octopus reached the machine but its health check failed.
 This check covers `Unavailable` deployment targets, where Octopus couldn't
 contact the machine at all (Tentacle stopped, machine off or gone, network
 problem).
-- Data: deployment targets from the shared list (Step 2 in SKILL.md) with
-  `HealthStatus == "Unavailable"`, up to the scan limit
-  `maxUnavailableTargets` (default 100).
-- Logic: the same as `OctoLintUnhealthyTargets`. For each such target,
-  `find_events` with `regarding: [machineId]`, `eventCategories: ["MachineHealthy"]`,
-  `from` = now − 30 days. Flag it if there are none.
-- Include disabled targets, as the Unhealthy check does, but tag them
-  `(disabled)`: a disabled target that has been unreachable for a month is
-  usually a candidate for deletion.
-- Message: `The following targets have been unavailable, with no successful health check, in the last 30 days:`
+- Scope: enabled targets with `HealthStatus == "Unavailable"`, up to the scan
+  limit `maxUnavailableTargets` (default 100). Out of scope:
+  - `Unknown`: a target that is disabled or has never been health-checked
+    reports `Unknown`, not `Unavailable`. Disabled targets are covered by
+    `OctoLintUnusedTargets`.
+  - `Unhealthy`: covered by `OctoLintUnhealthyTargets`.
+- Logic: for each target, `find_events` with `regarding: [machineId]`,
+  `eventCategories: ["MachineHealthy"]`, `from` = now − 30 days. Flag it if
+  there are none.
+- What the event means: `MachineHealthy` is a *transition* event ("X became
+  healthy"), written when a machine recovers, not on every successful health
+  check. A machine that stays healthy can have none for months. So the check
+  flags "unavailable now and has not recovered in 30 days". A target that
+  goes down and recovers repeatedly passes even if it was down most of the
+  month: when the count of `MachineHealthy` events is high (5 or more in the
+  window), mention it as a side note (`flapping: N recoveries`), not a
+  finding. This only covers targets that are unavailable when the check runs;
+  a target that flapped but is healthy now is out of scope and gets no
+  mention.
+- Message: `The following targets are unavailable and have not recovered in the last 30 days:`
 
 ### OctoLintUnavailableWorkers (skill-only)
 Not in the Octolint binary. The same check as `OctoLintUnavailableTargets`,
 for workers. An unreachable worker is easy to miss because the pool keeps
 running on its other workers, but it can stall steps that land on it.
-- Data: workers from the shared list (Step 2 in SKILL.md) with
-  `HealthStatus == "Unavailable"`, up to the scan limit
-  `maxUnavailableWorkers` (default 100). Map each worker's `WorkerPoolIds` to
-  pool names from the worker pool list.
-- Logic: the same `find_events` query as `OctoLintUnavailableTargets`, with
-  the worker's ID as `regarding`. Flag it if there is no `MachineHealthy`
-  event in the last 30 days. If the events call returns nothing for every
-  worker, including healthy ones you spot-check, say that worker health
-  events may not be recorded and report the check as Error rather than
-  flagging every unavailable worker.
-- Include disabled workers, tagged `(disabled)`.
-- Message: `The following workers have been unavailable, with no successful health check, in the last 30 days:`
-  — lines `Name (pool: Pool name)`, plus `(disabled)` when it applies. Add
-  `(last worker in pool)` when every other worker in that pool is also
-  unavailable or disabled, because steps that use that pool will then fail.
+- Scope: enabled workers with `HealthStatus == "Unavailable"`, up to the scan
+  limit `maxUnavailableWorkers` (default 100). `Unknown` (disabled or never
+  checked) is out of scope, as for targets. Map each worker's `WorkerPoolIds`
+  to pool names from the worker pool list.
+- Logic: the same `find_events` query and the same transition-event meaning
+  as `OctoLintUnavailableTargets`, with the worker's ID as `regarding`.
+  Workers do record `MachineHealthy` events (message "Worker X became
+  healthy", related to the worker and its pool).
+- Safeguard: run it only when at least one unavailable worker has no event
+  (with no unavailable workers, or all of them recovered, there is nothing to
+  confirm). Before flagging, confirm that worker health events are recorded
+  at all: one `find_events` call in the space of a worker you are about to
+  flag, with `eventCategories: ["MachineHealthy"]`, no `from` and a small
+  `take` (20; events are large, 100 came to 75 KB), and check that at least
+  one returned event relates to a `Workers-` ID. If none does, page further
+  before concluding there are none. Don't spot-check a healthy
+  worker inside the 30-day window: a worker that stayed healthy has no
+  recovery event to find. If no worker event exists at all, report the check
+  as Error ("worker health events not found") instead of flagging every
+  unavailable worker.
+- Message: `The following workers are unavailable and have not recovered in the last 30 days:`
+  — lines `Name (pool: Pool name)`. Add `(last worker in pool)` when no other
+  worker in that pool is usable. A usable worker is enabled with
+  `HealthStatus` `Healthy` or `HasWarnings`; `Unhealthy`, `Unavailable` and
+  `Unknown` workers are not usable.
 
 ### OctoLintUnusedProjects
 `organization/octopus_unused_projects_check.go`
 - Per non-disabled project (limit `maxUnusedProjects`): `execute GET /api/tasks`
   with `project=<id>`, `spaces=<sid>`, `take=100`. Flag if no task has
   `StartTime` within `maxDaysSinceLastTask` days.
-- Bulk alternative (also for UnusedTenants): page `execute GET /api/tasks` with
-  `spaces=<sid>`, `take=1000` until `QueueTime` is older than the window, then
-  group by `ProjectId` / `TenantId`.
+- Bulk alternative: page `execute GET /api/tasks` with `spaces=<sid>`,
+  `take=1000` until `QueueTime` is older than the window, then group by
+  `ProjectId`. Tasks carry no `TenantId` field, so this doesn't work for
+  UnusedTenants.
 - Message: `The following projects have not had any tasks in N days:`
 
 ### OctoLintUnusedTenants
 `organization/octopus_unused_tenants_check.go`
-- Same as above per non-disabled tenant, with `tenant=<id>` (limit `maxUnusedTenants`).
+- Same as above per non-disabled tenant, with `tenant=<id>` (limit
+  `maxUnusedTenants`); add `fromStartDate` = the window start so each call
+  returns only recent tasks, and use `take` = `"1"`: the tenant is used when
+  `TotalResults` > 0, so the task bodies aren't needed. There is no bulk alternative: tasks have no
+  `TenantId` field to group by.
 - Message: `The following tenants have not had any tasks in N days:`
 
 ---
@@ -755,5 +811,8 @@ Lifecycles whose names don't match. Message: `The following lifecycle names do n
 ### OctoLintProjectDefaultStepNames — no regex, always runs
 Per project: actions whose `Name` is in the default step names list →
 `Project/Action`. Like the binary, include disabled projects, steps and
-actions, but tag them: `(project disabled)`, `(step disabled)` or
-`(action disabled)`. Message: `The following project actions use the default step names:`
+actions, but tag them with one tag, the widest that applies:
+`(project disabled)` if the project is disabled, else `(step disabled)` if
+the whole step is disabled (see "Disabled step" in the shared helpers), else
+`(action disabled)`. Data: see "Where processes come from" in the shared
+helpers. Scan limit: `maxDefaultStepNameProjects` (default 100). Message: `The following project actions use the default step names:`

@@ -119,10 +119,10 @@ Per-project data is cheapest fetched **in bulk**, not one call per project:
 
 | Data | Bulk call |
 |---|---|
-| Deployment processes (DB projects) | `execute GET /api/{spaceId}/deploymentprocesses` with `ids=<comma-separated DeploymentProcessIds>` |
+| Deployment processes (DB projects) | `execute GET /api/{spaceId}/deploymentprocesses` with `ids=<comma-separated DeploymentProcessIds>` and `take=1000` |
 | Project variable sets (DB projects) | `execute GET /api/{spaceId}/variables/all` with `ids=<comma-separated VariableSetIds>` |
 | Runbook processes | `execute GET /api/{spaceId}/runbookProcesses?take=1000` |
-| Recent tasks (unused projects/tenants) | `execute GET /api/tasks` with `spaces={spaceId}`, `take=1000`, paging back until older than the window; group by `ProjectId` / `TenantId` |
+| Recent tasks (unused projects) | `execute GET /api/tasks` with `spaces={spaceId}`, `take=1000`, paging back until older than the window; group by `ProjectId`. Tasks have no `TenantId`, so unused tenants are queried per tenant (see `references/checks.md`) |
 | Recent events (admin deployments, queue time) | one `find_events` over the whole window, grouped by project |
 
 Version-controlled projects (`IsVersionControlled`) are the exception: fetch
