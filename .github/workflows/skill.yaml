@@ -27,8 +27,13 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s test/skill -p "test_*.py" -v
 
+  # GitHub doesn't give secrets to builds of pull requests from forks, so the Octopus license is empty there and
+  # the test server can't start. Those pull requests skip the integration tests (and so the release, which a
+  # fork's read-only token couldn't create anyway). The tests still run on every push to this repository,
+  # including main after the pull request merges.
   integration-tests:
     name: Script integration tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -48,6 +53,18 @@ jobs:
           OCTOTESTRETRYCOUNT: 3
           TESTCONTAINERS_RYUK_DISABLED: true
         run: go test -tags skill -timeout 0 -v ./test/skill/...
+
+  # Says on a fork's pull request why the integration tests didn't run, so a skipped job isn't mistaken for a pass.
+  integration-tests-skipped:
+    name: Script integration tests skipped (pull request from a fork)
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain the skip
+        run: |
+          message="Integration tests skipped: this pull request comes from a fork, and GitHub doesn't give fork builds the Octopus license secret they need. They run on main after the merge. A maintainer can run them sooner by pushing the branch to this repository."
+          echo "::notice title=Integration tests skipped::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Release
