@@ -1,21 +1,21 @@
 ---
 name: octolint
-description: Audit an Octopus Deploy space for configuration problems and best-practice violations, the same way the Octolint CLI (OctopusRecommendationEngine) does, but using the Octopus MCP server instead of the Go binary. Use when the user asks to lint, audit, health-check, review or "run octolint" against an Octopus space, or asks for recommendations about unused projects/variables/targets/tenants, insecure feeds/K8s targets/webhooks, SHA1 certificates, unrotated accounts, perpetual or full-access AI agent API keys, failed logins in the audit log, service accounts or AI agent service accounts with administrative access, retention policies, default step names, too many environments or steps, projects with similar deployment processes (process template candidates), deployments queued too long, or naming conventions (regex checks).
+description: Audit an Octopus Deploy space for configuration problems and best-practice violations, the same way the Octolint CLI (OctopusRecommendationEngine) does, but using the Octopus MCP server instead of the Go binary. Use when the user asks to lint, audit, health-check, review or "run octolint" against an Octopus space, or asks for recommendations about unused projects/variables/targets/tenants, insecure feeds/K8s targets/webhooks, unavailable or unreachable targets and workers, SHA1 certificates, unrotated accounts, perpetual or full-access AI agent API keys, failed logins in the audit log, service accounts or AI agent service accounts with administrative access, retention policies, default step names, too many environments or steps, projects with similar deployment processes (process template candidates), Platform Hub policies that are missing or inactive, Platform Hub process templates that are missing, unpublished or unused, deployments queued too long, or naming conventions (regex checks).
 ---
 
 # Octolint via the Octopus MCP server
 
-This skill reproduces the 31 checks of Octolint (this repository), plus five
+This skill reproduces the 31 checks of Octolint (this repository), plus twelve
 skill-only checks: four for security (`OctoLintFullAccessAgentKeys`,
 `OctoLintAdminServiceAccounts`, `OctoLintAdminAgentServiceAccounts`,
-`OctoLintFailedLogins`) and one for organization
-(`OctoLintProcessTemplateCandidates`, run only when the user opts in). It is a
+`OctoLintFailedLogins`) and eight for organization
+(`OctoLintProcessTemplateCandidates`, run only when the user opts in;
+`OctoLintUnavailableTargets` and `OctoLintUnavailableWorkers`; and five
+Platform Hub policy and process-template checks). It is a
 read-only audit driven through the `octopusdeploy` MCP tools, plus two bundled
-scripts: one for the checks that need API keys, which MCP can't reach, and one
-that compares deployment processes.
-The per-check logic,
-thresholds and messages are in [references/checks.md](references/checks.md) —
-read it before running checks.
+scripts: one for the API-key checks MCP can't reach, and one that compares
+deployment processes. The per-check logic, thresholds and messages are in
+[references/checks.md](references/checks.md) — read it before running checks.
 
 ## Ground rules
 
@@ -50,6 +50,7 @@ read it before running checks.
    | `failedLoginDays` | 30 | OctoLintFailedLogins (skill-only): days of audit log to scan |
    | `processSimilarityThreshold` / `minTemplateSteps` | 0.8 / 3 | OctoLintProcessTemplateCandidates (skill-only) |
    | per-check scan limits (`maxUnusedVariablesProjects`, ...) | 100 | cap on projects/targets/tenants scanned; 0 = all |
+   | `maxUnavailableTargets` / `maxUnavailableWorkers` | 100 / 100 | OctoLintUnavailableTargets / OctoLintUnavailableWorkers (skill-only); 0 = all |
    | `excludeProjects`, `excludeProjectsRegex`, `excludeProjectsExcept` | none | project filtering for project-based checks |
    | `variableNameRegex`, `targetNameRegex`, `targetRoleRegex`, `lifecycleNameRegex`, `projectReleaseTemplateRegex`, `projectStepWorkerPoolRegex`, `containerImageRegex` | empty | naming checks — **skip the check when its regex is empty** |
    If the repo has an `octolint.yaml`, read it for these values.
@@ -97,6 +98,7 @@ checks need):
 | Feeds | `execute GET /api/{spaceId}/feeds?take=1000` |
 | Runbooks | `execute GET /api/{spaceId}/runbooks?take=1000` |
 | Subscriptions | `execute GET /api/{spaceId}/subscriptions/all` |
+| Platform Hub (instance-wide, once per audit) | Git ref from `execute GET /api/platformhub/versioncontrol` (`DefaultBranch`), then `/api/platformhub/{gitRef}/policies` and `/api/platformhub/{gitRef}/processtemplates`; details in `references/checks.md` |
 
 `take=1000` is the page size, not a cap on the total. Page every call in this
 table: follow `Links["Page.Next"]` until there is no next page, so a space with
@@ -117,10 +119,10 @@ Per-project data is cheapest fetched **in bulk**, not one call per project:
 
 | Data | Bulk call |
 |---|---|
-| Deployment processes (DB projects) | `execute GET /api/{spaceId}/deploymentprocesses` with `ids=<comma-separated DeploymentProcessIds>` |
+| Deployment processes (DB projects) | `execute GET /api/{spaceId}/deploymentprocesses` with `ids=<comma-separated DeploymentProcessIds>` and `take=1000` |
 | Project variable sets (DB projects) | `execute GET /api/{spaceId}/variables/all` with `ids=<comma-separated VariableSetIds>` |
 | Runbook processes | `execute GET /api/{spaceId}/runbookProcesses?take=1000` |
-| Recent tasks (unused projects/tenants) | `execute GET /api/tasks` with `spaces={spaceId}`, `take=1000`, paging back until older than the window; group by `ProjectId` / `TenantId` |
+| Recent tasks (unused projects) | `execute GET /api/tasks` with `spaces={spaceId}`, `take=1000`, paging back until older than the window; group by `ProjectId`. Tasks have no `TenantId`, so unused tenants are queried per tenant (see `references/checks.md`) |
 | Recent events (admin deployments, queue time) | one `find_events` over the whole window, grouped by project |
 
 Version-controlled projects (`IsVersionControlled`) are the exception: fetch

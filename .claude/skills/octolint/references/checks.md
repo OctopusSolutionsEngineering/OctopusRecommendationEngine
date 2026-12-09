@@ -33,7 +33,33 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
   `projectId` and `includeDetails: true`. For a version-controlled project
   (`IsVersionControlled`), pass `branchName` = the project's
   `PersistenceSettings.DefaultBranch`. If the project has no process (404),
-  treat it as zero steps.
+  treat it as zero steps. If the tool fails for a version-controlled project,
+  fall back to `execute GET /api/{sid}/projects/{projectId}/{branch}/deploymentprocesses`
+  with the plain branch name; it returns the same process.
+- **Bulk deployment processes**: `execute GET /api/{sid}/deploymentprocesses`
+  with `ids=<comma-separated DeploymentProcessIds>` and `take` = `"1000"`. The
+  response is paged, so without `take` a long ID list can be cut off; follow
+  `Links["Page.Next"]` if present.
+- **Where processes come from** (every check that reads deployment
+  processes): database-stored projects with the bulk call above,
+  version-controlled projects one by one with `get_deployment_process` at the
+  default branch. Fetch them once and share them across checks.
+- **Two process shapes**: the bulk call returns PascalCase throughout
+  (`Steps`, `Name`, `Actions`). `get_deployment_process` returns lowercase
+  step-level keys (`steps`, `name`, `actions`), but the action objects inside
+  keep PascalCase (`Name`, `ActionType`, `IsDisabled`, `Properties`). Handle
+  both when merging.
+- **Disabled step**: actions carry `IsDisabled`; steps have no disabled field
+  of their own in either shape. Treat a step as disabled when every one of its
+  actions is disabled.
+- **Reading saved responses**: when a script reads a response the client saved
+  to a file, open it with `encoding='utf-8'`. Some responses (process
+  templates, for example) hold characters that Windows' default encoding
+  can't decode.
+- **Space prefix**: in a multi-space audit, prefix each finding line with the
+  space name and a colon (`Default: Project`). The exception is
+  `OctoLintProcessTemplateCandidates`, whose groups can span spaces: keep the
+  script's `Space/Project` names inside each group line.
 
 ---
 
@@ -377,8 +403,15 @@ on its own because an autonomous agent with admin rights is the highest-risk cas
 
 ### OctoLintTooManySteps
 `organization/octopus_project_too_many_steps_check.go`
-- Flag projects whose deployment process has ≥ 20 steps.
-- Message: `The following projects have 20 or more steps:`
+- Flag projects whose deployment process has ≥ 20 steps. Like the binary,
+  count every top-level step, disabled ones included, and include disabled
+  projects. Tag a disabled project `(project disabled)`, and add
+  `(N disabled)` when some of its steps are disabled (see "Disabled step" in
+  the shared helpers).
+- Data: see "Where processes come from" in the shared helpers. Scan limit:
+  `maxProjectStepsProjects` (default 100).
+- Message: `The following projects have 20 or more steps:` — lines
+  `Project (N steps)`.
 
 ### OctoLintProcessTemplateCandidates (skill-only)
 Not in the Octolint binary. Finds projects whose deployment processes run the
@@ -396,7 +429,8 @@ Platform Hub process template (step type `Octopus.ProcessTemplate`).
   `space` field per project).
 - Build a **signature file** in the scratchpad holding only step kinds, never
   property values: per project, its enabled actions (skip `IsDisabled`
-  actions and disabled steps) in process order, each as
+  actions; a disabled step is then skipped too, since all its actions are) in
+  process order, each as
   `{"type": ActionType}`, plus `"template": Properties["Octopus.Action.Template.Id"]`
   and `"templateName"` (the step template's name, from
   `execute GET /api/{sid}/actiontemplates/all`) when the action uses a step
@@ -423,6 +457,175 @@ Platform Hub process template (step type `Octopus.ProcessTemplate`).
     usual hits and the best candidates.
   - Projects that already call the same process template match on that step,
     which is expected.
+
+### Platform Hub data (shared by the five checks below)
+Platform Hub is instance-wide, not per space: fetch its data once per audit,
+whatever the number of spaces, and report findings for the instance. Its
+policies and process templates live in a Git repository, so the collection
+endpoints take a Git ref.
+- Git ref: `execute GET /api/platformhub/versioncontrol` and use its
+  `DefaultBranch` (for example `main`) as `{gitRef}`. If Platform Hub has no
+  version control configured, or the call fails, report all five checks as
+  Error with the reason.
+- Policies: `execute GET /api/platformhub/{gitRef}/policies` with
+  `take` = `"1000"`. The response is `Policies[]` with `TotalItemsCount`;
+  each policy has `Name` and `Slug`. Page with `skip` while fewer than
+  `TotalItemsCount` have been read.
+- Policy versions, per policy:
+  `execute GET /api/platformhub/policies/{slug}/versions/v2` with `take` =
+  `"1000"`. It is paged (30 per page by default) but has no `Links`: read
+  `TotalResults` and, while fewer items than that have been read, repeat with
+  `skip` = the number read so far, or the active version can be missed. Each
+  item has `Version` and `IsActive`, plus the full Rego, so the response can
+  be large: extract `Version` and `IsActive` only. An empty list means the
+  policy has never been published.
+- Process templates: `execute GET /api/platformhub/{gitRef}/processtemplates`
+  with `take` = `"1000"`. The response is `ProcessTemplates[]` with
+  `TotalResults`; each template has `Name` and `Slug`. Page with `skip` the same
+  way.
+- Process-template versions, per template:
+  `execute GET /api/platformhub/processtemplates/{slug}/versions`, with
+  `take` = `"1"` when only the latest version is needed. Each item has
+  `Version`, `PublishedDate` and `IsPreRelease`, newest first. An empty list
+  means the template has never been published. Add `versionMask` (for example
+  `"2.X"`) to get only the versions a project's pinned mask matches: with
+  `take` = `"1"` that resolves the mask in one call.
+  - Size: each version holds the template's full steps, so even one version
+    can be over 100 KB (16 versions of one template came to 1.7 MB). Never
+    fetch all versions. Expect the client to save the response to a file:
+    extract `Version` and `IsPreRelease` with a script, then delete the file.
+  - Paging: the response is a bare array with no total or page links. To
+    "read further", repeat the call with the same `take` = `"1"` (and
+    `versionMask`, if any) and `skip` = `"1"`, `"2"`, ... The list has ended
+    when the array comes back empty.
+- Process-template sharing, per template:
+  `execute GET /api/platformhub/processtemplates/{slug}/share` returns
+  `SharedToAllSpaces` and `IndividuallySharedSpaceIds`: the spaces where
+  projects can use the template.
+- These responses are large (policy Rego, template steps). Extract only names,
+  slugs, versions and flags, and delete any file the client saved an oversized
+  response to.
+- Response shapes are in `grep_llms_txt` (for example
+  `pattern: "^\\*\\*(CompliancePolicy|ProcessTemplate)"`); there is no other
+  contract tool.
+
+### OctoLintPlatformHubPolicyCount (skill-only)
+Not in the Octolint binary. Checks that the instance uses Platform Hub
+policies.
+- Data: the policy collection (see Platform Hub data above).
+- Flag if fewer than 2 policies are defined. Count every policy in the
+  collection, published or not: whether they are in force is
+  `OctoLintPlatformHubPoliciesEnabled`'s job, which reports unpublished and
+  inactive policies.
+- Message: `The instance has fewer than 2 Platform Hub policies defined (found N):`
+
+### OctoLintPlatformHubPoliciesEnabled (skill-only)
+Not in the Octolint binary. Checks that every defined Platform Hub policy is
+active.
+- Data: the policy collection and each policy's versions. The policy resource
+  itself has no enabled field: a policy is active when one of its published
+  versions has `IsActive: true`.
+- Report each policy with no active version. Say which case it is: never
+  published (no versions), or published but every version inactive.
+- If the versions call fails for a policy, report it as Error for that policy;
+  don't treat it as active.
+- Message: `The following Platform Hub policies are not active:`
+  — lines `Name (never published)` or `Name (no active version; latest 1.2.0)`.
+
+### OctoLintPlatformHubProcessTemplateCount (skill-only)
+Not in the Octolint binary. Checks that at least one Platform Hub process
+template is defined.
+- Data: the process-template collection (see Platform Hub data above).
+- Flag if the collection is empty.
+- Message: `No Platform Hub process templates are defined.`
+
+### OctoLintPlatformHubProcessTemplatesPublished (skill-only)
+Not in the Octolint binary. Checks that defined Platform Hub process templates
+are published.
+- Data: the process-template collection and each template's latest version
+  (`take` = `"1"`).
+- Report each template with no versions (never published). Also report a
+  template whose latest version is a pre-release (`IsPreRelease: true`) as
+  `pre-release only` if no earlier version is a full release; check that by
+  reading further versions only for those templates.
+- If the versions call fails for a template, report it as Error for that
+  template; don't treat it as published.
+- Message: `The following Platform Hub process templates are not published:`
+
+### OctoLintPlatformHubProcessTemplatesUsed (skill-only)
+Not in the Octolint binary. Checks that published Platform Hub process
+templates are referenced by deployment processes.
+- Scope: a template can only be used in the spaces it is shared to (its share
+  configuration). A published template shared to no space is unused without
+  any process data: report it as `not shared to any space`. For the rest, scan
+  every audited space it is shared to (all audited spaces when
+  `SharedToAllSpaces`). If it is shared to a space the audit doesn't cover,
+  say its findings apply only within the audited spaces.
+- Data: the process-template references in the deployment processes of the
+  projects in those spaces, that is
+  `Properties["Octopus.Action.ProcessTemplate.Reference.Slug"]` on each
+  enabled `Octopus.ProcessTemplate` action. Get them one of two ways:
+  - **If `OctoLintProcessTemplateCandidates` ran in this audit**, reuse its
+    data: the deployment processes it fetched. Its signature file holds the
+    slugs but not the version masks, so read the masks from the processes.
+    Don't fetch the processes again.
+  - **Otherwise** (the user declined it, skipped it, or picked checks without
+    it), build the data here. For each space in scope, list the projects and
+    skip disabled ones. Reuse any deployment processes other checks already
+    fetched (for example `OctoLintTooManySteps` or
+    `OctoLintProjectDefaultStepNames`), then fetch the rest in bulk with
+    `execute GET /api/{sid}/deploymentprocesses` with `take` = `"1000"` and
+    `ids=<comma-separated DeploymentProcessIds>`. Fetch version-controlled
+    projects one by one with `get_deployment_process` at their default branch,
+    as the shared helper at the top of this file says. Keep only the slugs and
+    version masks (`Octopus.Action.ProcessTemplate.Reference.VersionMask`),
+    never step property values. A bulk response is large (75 processes came to
+    4.4 MB), so the client may save it to a file: extract the slugs, then
+    delete the file. This does not run `OctoLintProcessTemplateCandidates`:
+    still report that check as `Skipped — not requested`.
+  - When the checks are split across subagents, run this check in the same
+    subagent that holds the deployment processes.
+- Coverage: a project filter (`excludeProjects*`) or scan limit can leave
+  projects out. If it does, mark the scope as incomplete and name what was
+  left out (for example "scanned 100 of 312 projects"). Don't report a template
+  as unused based on a partial scan.
+- Match each reference slug against the template's `Slug`. Templates that are
+  not published are reported by `OctoLintPlatformHubProcessTemplatesPublished`,
+  not here.
+- Report each published template with no matching reference. If process data
+  is incomplete, report the check as Error or mark the affected scope as
+  incomplete; do not claim those templates are unused.
+- Message: `The following published Platform Hub process templates are not used by any deployment process:`
+  — one line per template, naming the spaces it is shared to (names from the
+  space list, which needs no extra calls):
+  - `slug (not shared to any space)`
+  - `slug (shared to Default, Help-Tickets; no references)`
+  - `slug (shared to all spaces; no references)` when `SharedToAllSpaces`
+  - `slug (shared to Default, Team-B [not audited]; no references in audited spaces)`
+    when it is shared to a space the audit doesn't cover. An ID with no
+    matching space name (deleted or not visible) is shown as the ID.
+- Pinned versions: consumers of one template can pin different versions, so
+  also check each version mask in use. Don't fetch every version of a template
+  (each one holds its full steps); resolve each distinct mask per template
+  once:
+  - Latest release: the template's newest version that is not a pre-release.
+    Use the `take` = `"1"` result from
+    `OctoLintPlatformHubProcessTemplatesPublished`; if that one is a
+    pre-release, read further (see Paging above) until a full release turns
+    up.
+  - Each mask: `execute GET /api/platformhub/processtemplates/{slug}/versions`
+    with `versionMask` = the mask and `take` = `"1"`. If the result is a
+    pre-release, read further for that mask the same way.
+  - Report a project when its mask matches no version (`no published version
+    matches`), matches only pre-releases (`pre-release only`), or resolves to a
+    version older than the latest release (`behind latest`). A floating mask
+    such as `1.X` is behind only when a newer major version exists; an exact
+    pin such as `2.0.1` is behind as soon as anything newer is released.
+  - Don't count these projects as unused references: the template is still
+    used.
+- Second message, for the pinned-version findings:
+  `The following projects pin a Platform Hub process template version that is missing or behind the latest release:`
+  — lines `Project (slug, mask 1.X → 1.0.10, latest 2.0.4: behind latest)`.
 
 ### OctoRecLifecycleRetention
 `organization/octopus_lifecycle_retention_policy_check.go`
@@ -475,19 +678,81 @@ Platform Hub process template (step type `Octopus.ProcessTemplate`).
   `from` = now − 30 days. Flag if none.
 - Message: `The following targets have not been healthy in the last 30 days:`
 
+### OctoLintUnavailableTargets (skill-only)
+Not in the Octolint binary. The binary's `OctoLintUnhealthyTargets` only looks
+at `Unhealthy`, where Octopus reached the machine but its health check failed.
+This check covers `Unavailable` deployment targets, where Octopus couldn't
+contact the machine at all (Tentacle stopped, machine off or gone, network
+problem).
+- Scope: enabled targets with `HealthStatus == "Unavailable"`, up to the scan
+  limit `maxUnavailableTargets` (default 100). Out of scope:
+  - `Unknown`: a target that is disabled or has never been health-checked
+    reports `Unknown`, not `Unavailable`. Disabled targets are covered by
+    `OctoLintUnusedTargets`.
+  - `Unhealthy`: covered by `OctoLintUnhealthyTargets`.
+- Logic: for each target, `find_events` with `regarding: [machineId]`,
+  `eventCategories: ["MachineHealthy"]`, `from` = now − 30 days. Flag it if
+  there are none.
+- What the event means: `MachineHealthy` is a *transition* event ("X became
+  healthy"), written when a machine recovers, not on every successful health
+  check. A machine that stays healthy can have none for months. So the check
+  flags "unavailable now and has not recovered in 30 days". A target that
+  goes down and recovers repeatedly passes even if it was down most of the
+  month: when the count of `MachineHealthy` events is high (5 or more in the
+  window), mention it as a side note (`flapping: N recoveries`), not a
+  finding. This only covers targets that are unavailable when the check runs;
+  a target that flapped but is healthy now is out of scope and gets no
+  mention.
+- Message: `The following targets are unavailable and have not recovered in the last 30 days:`
+
+### OctoLintUnavailableWorkers (skill-only)
+Not in the Octolint binary. The same check as `OctoLintUnavailableTargets`,
+for workers. An unreachable worker is easy to miss because the pool keeps
+running on its other workers, but it can stall steps that land on it.
+- Scope: enabled workers with `HealthStatus == "Unavailable"`, up to the scan
+  limit `maxUnavailableWorkers` (default 100). `Unknown` (disabled or never
+  checked) is out of scope, as for targets. Map each worker's `WorkerPoolIds`
+  to pool names from the worker pool list.
+- Logic: the same `find_events` query and the same transition-event meaning
+  as `OctoLintUnavailableTargets`, with the worker's ID as `regarding`.
+  Workers do record `MachineHealthy` events (message "Worker X became
+  healthy", related to the worker and its pool).
+- Safeguard: run it only when at least one unavailable worker has no event
+  (with no unavailable workers, or all of them recovered, there is nothing to
+  confirm). Before flagging, confirm that worker health events are recorded
+  at all: one `find_events` call in the space of a worker you are about to
+  flag, with `eventCategories: ["MachineHealthy"]`, no `from` and a small
+  `take` (20; events are large, 100 came to 75 KB), and check that at least
+  one returned event relates to a `Workers-` ID. If none does, page further
+  before concluding there are none. Don't spot-check a healthy
+  worker inside the 30-day window: a worker that stayed healthy has no
+  recovery event to find. If no worker event exists at all, report the check
+  as Error ("worker health events not found") instead of flagging every
+  unavailable worker.
+- Message: `The following workers are unavailable and have not recovered in the last 30 days:`
+  — lines `Name (pool: Pool name)`. Add `(last worker in pool)` when no other
+  worker in that pool is usable. A usable worker is enabled with
+  `HealthStatus` `Healthy` or `HasWarnings`; `Unhealthy`, `Unavailable` and
+  `Unknown` workers are not usable.
+
 ### OctoLintUnusedProjects
 `organization/octopus_unused_projects_check.go`
 - Per non-disabled project (limit `maxUnusedProjects`): `execute GET /api/tasks`
   with `project=<id>`, `spaces=<sid>`, `take=100`. Flag if no task has
   `StartTime` within `maxDaysSinceLastTask` days.
-- Bulk alternative (also for UnusedTenants): page `execute GET /api/tasks` with
-  `spaces=<sid>`, `take=1000` until `QueueTime` is older than the window, then
-  group by `ProjectId` / `TenantId`.
+- Bulk alternative: page `execute GET /api/tasks` with `spaces=<sid>`,
+  `take=1000` until `QueueTime` is older than the window, then group by
+  `ProjectId`. Tasks carry no `TenantId` field, so this doesn't work for
+  UnusedTenants.
 - Message: `The following projects have not had any tasks in N days:`
 
 ### OctoLintUnusedTenants
 `organization/octopus_unused_tenants_check.go`
-- Same as above per non-disabled tenant, with `tenant=<id>` (limit `maxUnusedTenants`).
+- Same as above per non-disabled tenant, with `tenant=<id>` (limit
+  `maxUnusedTenants`); add `fromStartDate` = the window start so each call
+  returns only recent tasks, and use `take` = `"1"`: the tenant is used when
+  `TotalResults` > 0, so the task bodies aren't needed. There is no bulk alternative: tasks have no
+  `TenantId` field to group by.
 - Message: `The following tenants have not had any tasks in N days:`
 
 ---
@@ -545,4 +810,9 @@ Lifecycles whose names don't match. Message: `The following lifecycle names do n
 
 ### OctoLintProjectDefaultStepNames — no regex, always runs
 Per project: actions whose `Name` is in the default step names list →
-`Project/Action`. Message: `The following project actions use the default step names:`
+`Project/Action`. Like the binary, include disabled projects, steps and
+actions, but tag them with one tag, the widest that applies:
+`(project disabled)` if the project is disabled, else `(step disabled)` if
+the whole step is disabled (see "Disabled step" in the shared helpers), else
+`(action disabled)`. Data: see "Where processes come from" in the shared
+helpers. Scan limit: `maxDefaultStepNameProjects` (default 100). Message: `The following project actions use the default step names:`

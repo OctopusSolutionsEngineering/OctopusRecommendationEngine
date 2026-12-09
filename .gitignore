@@ -1,3 +1,6 @@
+# MacOS
+.DS_Store
+
 # Binaries for programs and plugins
 *.exe
 *.exe~
@@ -33,3 +36,4 @@ dependencyUpdates.txt
 **/.terraform.lock.hcl
 
 octolint.yaml
+octolint.zip
