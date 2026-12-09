@@ -63,7 +63,8 @@ source is in [.claude/skills/octolint](.claude/skills/octolint).
   skill's bundled scripts, then publishes `octolint_claude_skill.zip` to a GitHub Release.
   * Unit tests: `python -m unittest discover -s test/skill -p "test_*.py"`
   * Integration tests, against a temporary Octopus server in Docker (needs the `LICENSE` environment variable
-    set to a base64 encoded Octopus license): `go test -tags skill ./test/skill/...`
+    set to a base64 encoded Octopus license): `go test -tags skill ./test/skill/...`. Pull requests from forks
+    skip them, because GitHub doesn't give fork builds the license secret; they run on main after the merge.
 * **Go Binary Build** (`.github/workflows/go-binary.yaml`) builds, tests and releases the Go binary, the Azure
   Functions package and the Docker images. The binary is deprecated in favour of the skill, so this build only
   runs when started manually.
