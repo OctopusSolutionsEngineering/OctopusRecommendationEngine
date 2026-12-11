@@ -8,6 +8,7 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/naming"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/organization"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/performance"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/platformhub"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/security"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"github.com/samber/lo"
@@ -61,6 +62,9 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		organization.NewOctopusUnhealthyTargetCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusUnusedProjectsCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusUnusedTenantsCheck(o.client, config, o.errorHandler),
+	}
+	allChecks = append(allChecks, platformhub.NewChecks(o.client, config)...)
+	allChecks = append(allChecks,
 		performance.NewOctopusDeploymentQueuedTimeCheck(o.client, config, o.url, o.space, o.errorHandler),
 		naming.NewOctopusProjectContainerImageRegex(o.client, config, o.errorHandler),
 		naming.NewOctopusInvalidVariableNameCheck(o.client, config, o.errorHandler),
@@ -70,7 +74,7 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		naming.NewOctopusProjectWorkerPoolRegex(o.client, config, o.errorHandler),
 		naming.NewOctopusInvalidLifecycleName(o.client, config, o.errorHandler),
 		naming.NewOctopusProjectDefaultStepNames(o.client, config, o.errorHandler),
-	}
+	)
 
 	return lo.Filter(allChecks, func(item checks.OctopusCheck, index int) bool {
 		return slices.Index(skipChecksSlice, item.Id()) == -1 &&
