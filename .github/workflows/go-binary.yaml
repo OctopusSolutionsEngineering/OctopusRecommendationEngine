@@ -138,12 +138,12 @@ jobs:
         with:
           fetch-depth: '0'
       # The service account's OIDC identity only trusts main, and only the main-only Octopus steps below need it.
-      - name: Login to Octopus Deploy
-        if: ${{ github.ref == 'refs/heads/main' }}
-        uses: OctopusDeploy/login@v2
-        with:
-          server: https://mattc.octopus.app
-          service_account_id: ad1576ef-b053-4c85-b983-c0607045ae1f
+      # - name: Login to Octopus Deploy
+      #   if: ${{ github.ref == 'refs/heads/main' }}
+      #   uses: OctopusDeploy/login@v2
+      #   with:
+      #     server: https://mattc.octopus.app
+      #     service_account_id: ad1576ef-b053-4c85-b983-c0607045ae1f
       - name: Get branch name
         id: branch-name
         uses: tj-actions/branch-names@v9.0.2
@@ -256,26 +256,26 @@ jobs:
             functions/octolint_macos_amd64_azure.zip
             functions/octolint_macos_arm64_azure.zip
             functions/octolint_windows_amd64_azure.exe
-      - name: Push packages to Octopus Deploy
-        if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: OctopusDeploy/push-package-action@v4
-        env:
-          OCTOPUS_URL: ${{ secrets.COPILOT_OCTOPUS_URL }}
-          OCTOPUS_SPACE: ${{ secrets.COPILOT_OCTOPUS_SPACE }}
-        with:
-          packages: functions/octolint_azure.${{ steps.determine_version.outputs.semVer }}+${{ steps.determine_version.outputs.ShortSha }}.${{ github.run_number }}.${{ github.run_attempt }}.zip
-          overwrite_mode: OverwriteExisting
-      - name: Create Octopus Release
-        if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: OctopusDeploy/create-release-action@v4
-        env:
-          OCTOPUS_URL: ${{ secrets.COPILOT_OCTOPUS_URL }}
-          OCTOPUS_SPACE: ${{ secrets.COPILOT_OCTOPUS_SPACE }}
-        with:
-          project: Octopus Octolint Function
-          packages: octolint_azure:${{ steps.determine_version.outputs.semVer }}+${{ steps.determine_version.outputs.ShortSha }}.${{ github.run_number }}.${{ github.run_attempt }}
-          release_number: ${{ steps.determine_version.outputs.semVer }}+${{ steps.determine_version.outputs.ShortSha }}.${{ github.run_number }}.${{ github.run_attempt }}
-          git_ref: main
+      # - name: Push packages to Octopus Deploy
+      #   if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
+      #   uses: OctopusDeploy/push-package-action@v4
+      #   env:
+      #     OCTOPUS_URL: ${{ secrets.COPILOT_OCTOPUS_URL }}
+      #     OCTOPUS_SPACE: ${{ secrets.COPILOT_OCTOPUS_SPACE }}
+      #   with:
+      #     packages: functions/octolint_azure.${{ steps.determine_version.outputs.semVer }}+${{ steps.determine_version.outputs.ShortSha }}.${{ github.run_number }}.${{ github.run_attempt }}.zip
+      #     overwrite_mode: OverwriteExisting
+      # - name: Create Octopus Release
+      #   if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
+      #   uses: OctopusDeploy/create-release-action@v4
+      #   env:
+      #     OCTOPUS_URL: ${{ secrets.COPILOT_OCTOPUS_URL }}
+      #     OCTOPUS_SPACE: ${{ secrets.COPILOT_OCTOPUS_SPACE }}
+      #   with:
+      #     project: Octopus Octolint Function
+      #     packages: octolint_azure:${{ steps.determine_version.outputs.semVer }}+${{ steps.determine_version.outputs.ShortSha }}.${{ github.run_number }}.${{ github.run_attempt }}
+      #     release_number: ${{ steps.determine_version.outputs.semVer }}+${{ steps.determine_version.outputs.ShortSha }}.${{ github.run_number }}.${{ github.run_attempt }}
+      #     git_ref: main
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
       - name: Set up Docker Buildx
