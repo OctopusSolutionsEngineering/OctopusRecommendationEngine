@@ -16,12 +16,10 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/client_wrapper"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/excluder"
-	"go.uber.org/zap"
 )
 
 type templateReference struct {
-	project    string
-	slug       string
+	project     string
 	versionMask string
 }
 
@@ -79,9 +77,6 @@ func (c processTemplatesUsedCheck) Execute(concurrency int) (checks.OctopusCheck
 			continue
 		}
 		shares[template.Slug] = share
-		if !share.SharedToAllSpaces && len(share.IndividuallySharedSpaceIDs) == 0 {
-			unusedFindings = append(unusedFindings, template.Slug+" (not shared to any space)")
-		}
 	}
 
 	refs, processErrors, filtered := c.processReferences()
@@ -144,6 +139,9 @@ func (c processTemplatesUsedCheck) Execute(concurrency int) (checks.OctopusCheck
 	if len(unusedFindings)+len(pinnedFindings) > 0 {
 		return checks.NewOctopusCheckResultImpl(description, c.Id(), "", checks.Warning, checks.Organization), nil
 	}
+	if filtered {
+		return checks.NewOctopusCheckResultImpl(description, c.Id(), "", checks.Warning, checks.Organization), nil
+	}
 	return checks.NewOctopusCheckResultImpl(
 		"All published Platform Hub process templates are used by deployment processes",
 		c.Id(),
@@ -177,6 +175,9 @@ func (c processTemplatesUsedCheck) processReferences() (map[string][]templateRef
 	}
 
 	for _, project := range projects {
+		if project == nil {
+			continue
+		}
 		if project.IsDisabled || isProjectExcluded(project.Name, cfg, excludeRegexes) {
 			continue
 		}
@@ -189,18 +190,30 @@ func (c processTemplatesUsedCheck) processReferences() (map[string][]templateRef
 			continue
 		}
 		for _, step := range process.Steps {
+			if step == nil {
+				continue
+			}
 			for _, action := range step.Actions {
+				if action == nil {
+					continue
+				}
 				if action.IsDisabled || action.ActionType != processTemplateActionType {
 					continue
 				}
-				slug := actionProperty(action, processTemplateReferenceSlugProperty)
+				slug := ""
+				if property, ok := action.Properties[processTemplateReferenceSlugProperty]; ok {
+					slug = property.Value
+				}
 				if slug == "" {
 					continue
 				}
+				versionMask := ""
+				if property, ok := action.Properties[processTemplateReferenceVersionMaskProperty]; ok {
+					versionMask = property.Value
+				}
 				result[slug] = append(result[slug], templateReference{
 					project:     project.Name,
-					slug:        slug,
-					versionMask: actionProperty(action, processTemplateReferenceVersionMaskProperty),
+					versionMask: versionMask,
 				})
 			}
 		}
@@ -244,13 +257,6 @@ func isMissingProcess(err error) bool {
 	return false
 }
 
-func actionProperty(action *deployments.DeploymentAction, propertyName string) string {
-	if property, ok := action.Properties[propertyName]; ok && property != nil {
-		return property.Value
-	}
-	return ""
-}
-
 func isProjectExcluded(name string, cfg *config.OctolintConfig, excludeRegexes []*regexp.Regexp) bool {
 	if cfg == nil {
 		return false
@@ -290,12 +296,30 @@ func formatUnusedTemplate(slug string, share spaceShare, spaceNames map[string]s
 	}
 
 	if currentSpaceWasScanned {
-		return fmt.Sprintf("%s (%s; no references)", slug, shareDescription)
+		if !share.SharedToAllSpaces && everySharedSpaceWasScanned(share.IndividuallySharedSpaceIDs, currentSpaceID) {
+			return fmt.Sprintf("%s (%s; no references)", slug, shareDescription)
+		}
+		if spaceName := spaceNames[currentSpaceID]; spaceName != "" {
+			return fmt.Sprintf("%s (%s; no references in audited space %s)", slug, shareDescription, spaceName)
+		}
+		return fmt.Sprintf("%s (%s; no references in audited space %s)", slug, shareDescription, currentSpaceID)
 	}
 	if spaceName := spaceNames[currentSpaceID]; spaceName != "" {
 		return fmt.Sprintf("%s (%s; no references in audited space %s)", slug, shareDescription, spaceName)
 	}
 	return fmt.Sprintf("%s (%s; no references in audited space %s)", slug, shareDescription, currentSpaceID)
+}
+
+func everySharedSpaceWasScanned(spaceIDs []string, currentSpaceID string) bool {
+	if len(spaceIDs) == 0 {
+		return false
+	}
+	for _, spaceID := range spaceIDs {
+		if spaceID != currentSpaceID {
+			return false
+		}
+	}
+	return true
 }
 
 func hasReference(references []templateReference) bool {
@@ -324,11 +348,17 @@ func (c processTemplatesUsedCheck) checkPinnedVersions(
 			continue
 		}
 		latest := summaries[slug].LatestStable
+		seen := make(map[string]bool)
 		for _, reference := range templateReferences {
 			mask := reference.versionMask
 			if mask == "" {
 				continue
 			}
+			key := reference.project + "\x00" + mask
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
 			pinned, err := c.service.getTemplateVersionSummary(slug, mask)
 			if err != nil {
 				errorsFound = append(errorsFound, fmt.Sprintf("%s (%s, mask %s; error resolving version: %v)", reference.project, template.Slug, mask, err))

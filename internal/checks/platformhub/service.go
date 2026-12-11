@@ -16,16 +16,16 @@ import (
 )
 
 const (
-	OctoLintPlatformHubPolicyCount                  = "OctoLintPlatformHubPolicyCount"
-	OctoLintPlatformHubPoliciesEnabled              = "OctoLintPlatformHubPoliciesEnabled"
-	OctoLintPlatformHubProcessTemplateCount         = "OctoLintPlatformHubProcessTemplateCount"
-	OctoLintPlatformHubProcessTemplatesPublished    = "OctoLintPlatformHubProcessTemplatesPublished"
-	OctoLintPlatformHubProcessTemplatesUsed         = "OctoLintPlatformHubProcessTemplatesUsed"
-	platformHubPageSize                             = 1000
-	processTemplateVersionPageSize                  = 1
-	processTemplateReferenceSlugProperty            = "Octopus.Action.ProcessTemplate.Reference.Slug"
-	processTemplateReferenceVersionMaskProperty     = "Octopus.Action.ProcessTemplate.Reference.VersionMask"
-	processTemplateActionType                       = "Octopus.ProcessTemplate"
+	OctoLintPlatformHubPolicyCount               = "OctoLintPlatformHubPolicyCount"
+	OctoLintPlatformHubPoliciesEnabled           = "OctoLintPlatformHubPoliciesEnabled"
+	OctoLintPlatformHubProcessTemplateCount      = "OctoLintPlatformHubProcessTemplateCount"
+	OctoLintPlatformHubProcessTemplatesPublished = "OctoLintPlatformHubProcessTemplatesPublished"
+	OctoLintPlatformHubProcessTemplatesUsed      = "OctoLintPlatformHubProcessTemplatesUsed"
+	platformHubPageSize                          = 1000
+	processTemplateVersionPageSize               = 1
+	processTemplateReferenceSlugProperty         = "Octopus.Action.ProcessTemplate.Reference.Slug"
+	processTemplateReferenceVersionMaskProperty  = "Octopus.Action.ProcessTemplate.Reference.VersionMask"
+	processTemplateActionType                    = "Octopus.ProcessTemplate"
 )
 
 type policy struct {
@@ -69,7 +69,7 @@ type processTemplateVersion struct {
 }
 
 type spaceShare struct {
-	SharedToAllSpaces        bool     `json:"SharedToAllSpaces"`
+	SharedToAllSpaces          bool     `json:"SharedToAllSpaces"`
 	IndividuallySharedSpaceIDs []string `json:"IndividuallySharedSpaceIds"`
 }
 
@@ -106,9 +106,9 @@ type Service struct {
 	templates     []processTemplate
 	templatesErr  error
 
-	policyVersions  keyedCache[[]policyVersion]
+	policyVersions   keyedCache[[]policyVersion]
 	templateVersions keyedCache[versionSummary]
-	shares          keyedCache[spaceShare]
+	shares           keyedCache[spaceShare]
 }
 
 type cacheEntry[T any] struct {
@@ -328,7 +328,14 @@ func get[T any](s *Service, path string, query url.Values) (T, error) {
 	if len(query) > 0 {
 		requestURL += "?" + query.Encode()
 	}
-	return newclient.Get[T](session, requestURL)
+	response, err := newclient.Get[T](session, requestURL)
+	if err != nil {
+		return zero, err
+	}
+	if response == nil {
+		return zero, errors.New("empty Platform Hub API response")
+	}
+	return *response, nil
 }
 
 func failureResult(id, message string) checks.OctopusCheckResult {
