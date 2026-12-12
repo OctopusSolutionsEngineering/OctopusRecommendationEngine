@@ -3,6 +3,8 @@
 name: Go Binary Build
 'on':
   workflow_dispatch: {}
+  push: {}
+  pull_request: {}
 jobs:
   tests:
     name: Test
@@ -104,16 +106,16 @@ jobs:
 
       - name: Merge reports
         run: >
-          jrm ./junit-test-summary.xml 
-          "junit-test-summary-0/*.xml" 
-          "junit-test-summary-1/*.xml" 
-          "junit-test-summary-2/*.xml" 
-          "junit-test-summary-3/*.xml" 
-          "junit-test-summary-4/*.xml" 
-          "junit-test-summary-5/*.xml" 
-          "junit-test-summary-6/*.xml" 
-          "junit-test-summary-7/*.xml" 
-          "junit-test-summary-8/*.xml" 
+          jrm ./junit-test-summary.xml
+          "junit-test-summary-0/*.xml"
+          "junit-test-summary-1/*.xml"
+          "junit-test-summary-2/*.xml"
+          "junit-test-summary-3/*.xml"
+          "junit-test-summary-4/*.xml"
+          "junit-test-summary-5/*.xml"
+          "junit-test-summary-6/*.xml"
+          "junit-test-summary-7/*.xml"
+          "junit-test-summary-8/*.xml"
           "junit-test-summary-9/*.xml"
 
       - name: Upload test artifacts
@@ -139,11 +141,11 @@ jobs:
           fetch-depth: '0'
       # The service account's OIDC identity only trusts main, and only the main-only Octopus steps below need it.
       # - name: Login to Octopus Deploy
-      #   if: ${{ github.ref == 'refs/heads/main' }}
-      #   uses: OctopusDeploy/login@v2
-      #   with:
-      #     server: https://mattc.octopus.app
-      #     service_account_id: ad1576ef-b053-4c85-b983-c0607045ae1f
+        # if: ${{ github.ref == 'refs/heads/main' }}
+        # uses: OctopusDeploy/login@v2
+        # with:
+        #   server: https://tam.octopus.app
+        #   service_account_id: ad1576ef-b053-4c85-b983-c0607045ae1f
       - name: Get branch name
         id: branch-name
         uses: tj-actions/branch-names@v9.0.2
@@ -201,7 +203,7 @@ jobs:
         env:
           GOOS: darwin
           GOARCH: arm64
-          CGO_ENABLED: 0    
+          CGO_ENABLED: 0
       # Create azure version for linux_amd64
       - run: go build -ldflags="-X 'main.Version=${{ steps.determine_version.outputs.semVer }}'" -o functions/octolint_linux_amd64_azure cmd/azure/octolint.go
         env:
@@ -230,10 +232,10 @@ jobs:
         env:
           GOOS: windows
           GOARCH: amd64
-          CGO_ENABLED: 0               
+          CGO_ENABLED: 0
       # Create macOS azure version zips
       - run: |
-          zip -r octolint_macos_arm64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_amd64_azure 
+          zip -r octolint_macos_arm64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_amd64_azure
           zip -r octolint_macos_amd64_azure.zip . -x local.settings.json -x octolint_linux_amd64_azure -x octolint_linux_amd64_azure.zip -x octolint_windows_amd64_azure.exe -x octolint_macos_arm64_azure -x octolint_macos_arm64_azure.zip
         working-directory: functions
       # The Go binary is deprecated, so its releases never become the repository's latest release: that stays
@@ -434,13 +436,13 @@ jobs:
       - uses: actions/checkout@v7
       - name: Create manifest
         run: >
-          docker run -v $PWD:/build mplatform/manifest-tool 
-          --username=${{ secrets.DOCKERHUB_USERNAME }} 
-          --password=${{ secrets.DOCKERHUB_TOKEN }} 
+          docker run -v $PWD:/build mplatform/manifest-tool
+          --username=${{ secrets.DOCKERHUB_USERNAME }}
+          --password=${{ secrets.DOCKERHUB_TOKEN }}
           push from-spec /build/manifest-octolint.yaml
       - name: Create manifest GHCR
         run: >
-          docker run -v $PWD:/build mplatform/manifest-tool 
+          docker run -v $PWD:/build mplatform/manifest-tool
           --username=${{ github.actor }}
           --password=${{ secrets.GITHUB_TOKEN }}
           push from-spec /build/manifest-octolint-ghcr.yaml

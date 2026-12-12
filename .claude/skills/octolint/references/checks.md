@@ -509,9 +509,8 @@ endpoints take a Git ref.
   `pattern: "^\\*\\*(CompliancePolicy|ProcessTemplate)"`); there is no other
   contract tool.
 
-### OctoLintPlatformHubPolicyCount (skill-only)
-Not in the Octolint binary. Checks that the instance uses Platform Hub
-policies.
+### OctoLintPlatformHubPolicyCount
+`platformhub/policies.go`. Checks that the instance uses Platform Hub policies.
 - Data: the policy collection (see Platform Hub data above).
 - Flag if fewer than 2 policies are defined. Count every policy in the
   collection, published or not: whether they are in force is
@@ -519,8 +518,8 @@ policies.
   inactive policies.
 - Message: `The instance has fewer than 2 Platform Hub policies defined (found N):`
 
-### OctoLintPlatformHubPoliciesEnabled (skill-only)
-Not in the Octolint binary. Checks that every defined Platform Hub policy is
+### OctoLintPlatformHubPoliciesEnabled
+`platformhub/policies.go`. Checks that every defined Platform Hub policy is
 active.
 - Data: the policy collection and each policy's versions. The policy resource
   itself has no enabled field: a policy is active when one of its published
@@ -532,15 +531,15 @@ active.
 - Message: `The following Platform Hub policies are not active:`
   — lines `Name (never published)` or `Name (no active version; latest 1.2.0)`.
 
-### OctoLintPlatformHubProcessTemplateCount (skill-only)
-Not in the Octolint binary. Checks that at least one Platform Hub process
+### OctoLintPlatformHubProcessTemplateCount
+`platformhub/templates.go`. Checks that at least one Platform Hub process
 template is defined.
 - Data: the process-template collection (see Platform Hub data above).
 - Flag if the collection is empty.
 - Message: `No Platform Hub process templates are defined.`
 
-### OctoLintPlatformHubProcessTemplatesPublished (skill-only)
-Not in the Octolint binary. Checks that defined Platform Hub process templates
+### OctoLintPlatformHubProcessTemplatesPublished
+`platformhub/templates.go`. Checks that defined Platform Hub process templates
 are published.
 - Data: the process-template collection and each template's latest version
   (`take` = `"1"`).
@@ -552,9 +551,10 @@ are published.
   template; don't treat it as published.
 - Message: `The following Platform Hub process templates are not published:`
 
-### OctoLintPlatformHubProcessTemplatesUsed (skill-only)
-Not in the Octolint binary. Checks that published Platform Hub process
-templates are referenced by deployment processes.
+### OctoLintPlatformHubProcessTemplatesUsed
+`platformhub/templates_used.go`. Checks that published Platform Hub process
+templates are referenced by deployment processes and that pinned versions are
+not missing or behind the latest release.
 - Scope: a template can only be used in the spaces it is shared to (its share
   configuration). A published template shared to no space is unused without
   any process data: report it as `not shared to any space`. For the rest, scan

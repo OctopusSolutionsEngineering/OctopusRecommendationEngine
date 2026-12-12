@@ -8,6 +8,7 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/naming"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/organization"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/performance"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/platformhub"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks/security"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"github.com/samber/lo"
@@ -70,6 +71,7 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		naming.NewOctopusProjectWorkerPoolRegex(o.client, config, o.errorHandler),
 		naming.NewOctopusInvalidLifecycleName(o.client, config, o.errorHandler),
 		naming.NewOctopusProjectDefaultStepNames(o.client, config, o.errorHandler),
+		platformhub.NewChecks(o.client, config, o.errorHandler)
 	}
 
 	return lo.Filter(allChecks, func(item checks.OctopusCheck, index int) bool {
