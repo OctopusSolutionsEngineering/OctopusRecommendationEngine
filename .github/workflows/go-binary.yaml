@@ -3,8 +3,6 @@
 name: Go Binary Build
 'on':
   workflow_dispatch: {}
-  push: {}
-  pull_request: {}
 jobs:
   tests:
     name: Test
@@ -141,11 +139,11 @@ jobs:
           fetch-depth: '0'
       # The service account's OIDC identity only trusts main, and only the main-only Octopus steps below need it.
       # - name: Login to Octopus Deploy
-        # if: ${{ github.ref == 'refs/heads/main' }}
-        # uses: OctopusDeploy/login@v2
-        # with:
-        #   server: https://tam.octopus.app
-        #   service_account_id: ad1576ef-b053-4c85-b983-c0607045ae1f
+      #   if: ${{ github.ref == 'refs/heads/main' }}
+      #   uses: OctopusDeploy/login@v2
+      #   with:
+      #     server: https://mattc.octopus.app
+      #     service_account_id: ad1576ef-b053-4c85-b983-c0607045ae1f
       - name: Get branch name
         id: branch-name
         uses: tj-actions/branch-names@v9.0.2
