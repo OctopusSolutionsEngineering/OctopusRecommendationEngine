@@ -71,8 +71,9 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		naming.NewOctopusProjectWorkerPoolRegex(o.client, config, o.errorHandler),
 		naming.NewOctopusInvalidLifecycleName(o.client, config, o.errorHandler),
 		naming.NewOctopusProjectDefaultStepNames(o.client, config, o.errorHandler),
-		platformhub.NewChecks(o.client, config, o.errorHandler)
 	}
+
+	allChecks = append(allChecks, platformhub.NewChecks(o.client, config)...)
 
 	return lo.Filter(allChecks, func(item checks.OctopusCheck, index int) bool {
 		return slices.Index(skipChecksSlice, item.Id()) == -1 &&
