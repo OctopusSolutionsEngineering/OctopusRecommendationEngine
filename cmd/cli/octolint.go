@@ -30,5 +30,12 @@ func main() {
 		entry.ErrorExit("Failed to generate the report")
 	}
 
+	if octolintConfig.OutputFile != "" {
+		if err := os.WriteFile(octolintConfig.OutputFile, []byte(report+"\n"), 0644); err != nil {
+			entry.ErrorExit("Failed to write the report to " + octolintConfig.OutputFile + ": " + err.Error())
+		}
+		return
+	}
+
 	fmt.Println(report)
 }

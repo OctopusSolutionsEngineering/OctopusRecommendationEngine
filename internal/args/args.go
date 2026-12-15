@@ -39,6 +39,7 @@ func ParseArgs(args []string) (*config.OctolintConfig, error) {
 	flags.BoolVar(&octolintConfig.VerboseErrors, "verboseErrors", false, "Print error details as verbose logs in Octopus")
 	flags.BoolVar(&octolintConfig.Version, "version", false, "Print the version")
 	flags.BoolVar(&octolintConfig.Spinner, "spinner", true, "Display the spinner")
+	flags.StringVar(&octolintConfig.OutputFile, "outputFile", "", "The path of a file to save the report to. If not set, the report is printed to standard output")
 	flags.IntVar(&octolintConfig.MaxEnvironments, "maxEnvironments", defaults.MaxEnvironments, "Maximum number of environments for the "+organization.OctopusEnvironmentCountCheckName+" check")
 	flags.IntVar(&octolintConfig.MaxDaysSinceLastTask, "maxDaysSinceLastTask", defaults.MaxTimeSinceLastTask, "Maximum number of days since the last project task for the "+organization.OctopusUnusedProjectsCheckName+" check")
 	flags.IntVar(&octolintConfig.MaxDuplicateVariables, "maxDuplicateVariables", defaults.MaxDuplicateVariables, "Maximum number of duplicate variables to report on for the "+organization.OctoLintDuplicatedVariables+" check. Set to 0 to report all duplicate variables.")

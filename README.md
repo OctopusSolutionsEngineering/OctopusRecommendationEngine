@@ -106,6 +106,8 @@ However, it also means that some issues may not be detected if they are in proje
 The arguments starting with `max...`, like `maxDuplicateVariableProjects` or `maxUnhealthyTargets`, can be set to 0 to scan all projects
 or targets, or set to a number larger than 0 to scan a custom number of projects or targets.
 
+Use the `-outputFile` argument to save the report to a file instead of printing it to standard output, e.g. `-outputFile report.txt`.
+
 Run `octolint -h` to see all the available arguments.
 
 ## Capturing output in Octopus

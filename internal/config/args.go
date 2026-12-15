@@ -18,6 +18,7 @@ type OctolintConfig struct {
 	ConfigFile    string
 	ConfigPath    string
 	Verbose       bool
+	OutputFile    string
 
 	// redirector settings
 	UseRedirector           bool
