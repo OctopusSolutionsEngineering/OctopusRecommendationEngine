@@ -52,7 +52,7 @@ docker run -t --rm \
 ## Claude Code skill
 
 `octolint_claude_skill.zip` is a Claude Code skill that runs the same checks through the Octopus MCP
-server instead of the binary, plus a few skill-only checks. Download it from the latest "Claude Skill"
+server instead of the binary. Download it from the latest "Claude Skill"
 release (tags starting `skill-`). Unzip it into `~/.claude/skills/` (all your projects) or a
 project's `.claude/skills/` folder, then ask Claude to "run octolint" against your space. The skill's
 source is in [.claude/skills/octolint](.claude/skills/octolint).

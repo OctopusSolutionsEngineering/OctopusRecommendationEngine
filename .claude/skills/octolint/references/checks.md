@@ -129,8 +129,9 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
   `[CheckId] Error: ...` and the others still report); exit 2 = nothing could
   run (report each selected check as Error with the printed reason).
 
-### OctoLintFullAccessAgentKeys (skill-only)
-Not in the Octolint binary. Runs in the same `scripts/api_key_checks.py` pass
+### OctoLintFullAccessAgentKeys
+CLI implementation: `security/octopus_security_skill_checks.go`. For this
+skill's audit, it runs in the same `scripts/api_key_checks.py` pass
 (`--checks OctoLintFullAccessAgentKeys` for this check alone), with the same
 credential, permission and exit-code rules as `OctoLintPerpetualApiKeys`.
 - Data: every user's API keys (`/api/users/{id}/apikeys`).
@@ -142,8 +143,10 @@ credential, permission and exit-code rules as `OctoLintPerpetualApiKeys`.
   level that does the job, and should expire.
 - Message: `The following AI agent API keys have full access. Consider issuing agent keys with a narrower access level:` — lines `API-ABCD... (username, purpose: X, expires YYYY-MM-DD | never expires)`.
 
-### OctoLintFailedLogins (skill-only)
-Not in the Octolint binary. Runs in the same `scripts/api_key_checks.py` pass
+### OctoLintFailedLogins
+CLI implementation: `security/octopus_security_skill_checks.go`; the CLI option
+`-failedLoginDays` defaults to 30. For this skill's audit, it runs in the same
+`scripts/api_key_checks.py` pass
 (`--checks OctoLintFailedLogins` for this check alone), with the same
 credential rules as `OctoLintPerpetualApiKeys`. Option `failedLoginDays`
 (default 30), passed as `--days`.
@@ -252,8 +255,8 @@ Out of scope by design: powerful permissions that don't let an account change
 users, roles, teams, spaces or server settings, such as `BuiltInFeedAdminister`
 in the Build server role. They aren't admin under this definition.
 
-### OctoLintAdminServiceAccounts (skill-only)
-Not in the Octolint binary.
+### OctoLintAdminServiceAccounts
+CLI implementation: `security/octopus_admin_service_accounts_check.go`.
 - Data: `execute GET /api/users` with `isServiceAccount=true`, `take=1000`, and
   **no** `isActive` filter, so inactive accounts are included too.
 - For each service account, read its effective permissions and flag it if it has
@@ -273,9 +276,10 @@ Not in the Octolint binary.
   `ShawnTestAgent (AI agent) - System administrator (teams: Octopus Administrators)`,
   `Deployer (inactive) - Space admin in Default, Help-Tickets (teams: Space Managers)`.
 
-### OctoLintAdminAgentServiceAccounts (skill-only)
-Not in the Octolint binary. The AI-agent subset of the previous check, reported
-on its own because an autonomous agent with admin rights is the highest-risk case.
+### OctoLintAdminAgentServiceAccounts
+CLI implementation: `security/octopus_admin_service_accounts_check.go`. The
+AI-agent subset of the previous check, reported on its own because an
+autonomous agent with admin rights is the highest-risk case.
 - Data: `execute GET /api/users` with `serviceAccountType=Agent`, `take=1000`
   (`Agent` is the AI agent value; ordinary service accounts are `Standard`).
   Reuse the previous check's results when both run.
@@ -413,10 +417,12 @@ on its own because an autonomous agent with admin rights is the highest-risk cas
 - Message: `The following projects have 20 or more steps:` — lines
   `Project (N steps)`.
 
-### OctoLintProcessTemplateCandidates (skill-only)
-Not in the Octolint binary. Finds projects whose deployment processes run the
-same steps in roughly the same order, so the shared steps could become one
-Platform Hub process template (step type `Octopus.ProcessTemplate`).
+### OctoLintProcessTemplateCandidates
+`organization/octopus_process_template_candidates.go`. Finds projects whose
+deployment processes run the same steps in roughly the same order, so the
+shared steps could become one Platform Hub process template (step type
+`Octopus.ProcessTemplate`). The CLI check is opt-in: select it with
+`-onlyTests=OctoLintProcessTemplateCandidates`.
 - **Opt-in:** run it only when the user asks for it or says yes to the
   question in SKILL.md Step 1. Otherwise report it as
   `Skipped — not requested`.
@@ -437,7 +443,9 @@ Platform Hub process template (step type `Octopus.ProcessTemplate`).
   template, or `"processTemplate": Properties["Octopus.Action.ProcessTemplate.Reference.Slug"]`
   for `Octopus.ProcessTemplate` actions. The exact format is in the script's
   docstring.
-- Run `py scripts/process_similarity.py <file>`, passing the options
+- The CLI options are `-processSimilarityThreshold` (default 0.8) and
+  `-minTemplateSteps` (default 3).
+- The skill runs `py scripts/process_similarity.py <file>`, passing the options
   `processSimilarityThreshold` as `--threshold` (default 0.8) and
   `minTemplateSteps` as `--min-steps` (default 3). Then delete the signature
   file.
@@ -509,9 +517,8 @@ endpoints take a Git ref.
   `pattern: "^\\*\\*(CompliancePolicy|ProcessTemplate)"`); there is no other
   contract tool.
 
-### OctoLintPlatformHubPolicyCount (skill-only)
-Not in the Octolint binary. Checks that the instance uses Platform Hub
-policies.
+### OctoLintPlatformHubPolicyCount
+`platformhub/policies.go`. Checks that the instance uses Platform Hub policies.
 - Data: the policy collection (see Platform Hub data above).
 - Flag if fewer than 2 policies are defined. Count every policy in the
   collection, published or not: whether they are in force is
@@ -519,8 +526,8 @@ policies.
   inactive policies.
 - Message: `The instance has fewer than 2 Platform Hub policies defined (found N):`
 
-### OctoLintPlatformHubPoliciesEnabled (skill-only)
-Not in the Octolint binary. Checks that every defined Platform Hub policy is
+### OctoLintPlatformHubPoliciesEnabled
+`platformhub/policies.go`. Checks that every defined Platform Hub policy is
 active.
 - Data: the policy collection and each policy's versions. The policy resource
   itself has no enabled field: a policy is active when one of its published
@@ -532,15 +539,15 @@ active.
 - Message: `The following Platform Hub policies are not active:`
   — lines `Name (never published)` or `Name (no active version; latest 1.2.0)`.
 
-### OctoLintPlatformHubProcessTemplateCount (skill-only)
-Not in the Octolint binary. Checks that at least one Platform Hub process
+### OctoLintPlatformHubProcessTemplateCount
+`platformhub/templates.go`. Checks that at least one Platform Hub process
 template is defined.
 - Data: the process-template collection (see Platform Hub data above).
 - Flag if the collection is empty.
 - Message: `No Platform Hub process templates are defined.`
 
-### OctoLintPlatformHubProcessTemplatesPublished (skill-only)
-Not in the Octolint binary. Checks that defined Platform Hub process templates
+### OctoLintPlatformHubProcessTemplatesPublished
+`platformhub/templates.go`. Checks that defined Platform Hub process templates
 are published.
 - Data: the process-template collection and each template's latest version
   (`take` = `"1"`).
@@ -552,9 +559,10 @@ are published.
   template; don't treat it as published.
 - Message: `The following Platform Hub process templates are not published:`
 
-### OctoLintPlatformHubProcessTemplatesUsed (skill-only)
-Not in the Octolint binary. Checks that published Platform Hub process
-templates are referenced by deployment processes.
+### OctoLintPlatformHubProcessTemplatesUsed
+`platformhub/templates_used.go`. Checks that published Platform Hub process
+templates are referenced by deployment processes and that pinned versions are
+not missing or behind the latest release.
 - Scope: a template can only be used in the spaces it is shared to (its share
   configuration). A published template shared to no space is unused without
   any process data: report it as `not shared to any space`. For the rest, scan
@@ -678,14 +686,15 @@ templates are referenced by deployment processes.
   `from` = now − 30 days. Flag if none.
 - Message: `The following targets have not been healthy in the last 30 days:`
 
-### OctoLintUnavailableTargets (skill-only)
-Not in the Octolint binary. The binary's `OctoLintUnhealthyTargets` only looks
-at `Unhealthy`, where Octopus reached the machine but its health check failed.
-This check covers `Unavailable` deployment targets, where Octopus couldn't
-contact the machine at all (Tentacle stopped, machine off or gone, network
-problem).
+### OctoLintUnavailableTargets
+`organization/octopus_unavailable_resources.go`.
+Unlike `OctoLintUnhealthyTargets`, which covers `Unhealthy` targets where
+Octopus reached the machine but its health check failed, this check covers
+`Unavailable` deployment targets where Octopus couldn't contact the machine at
+all (Tentacle stopped, machine off or gone, network problem).
 - Scope: enabled targets with `HealthStatus == "Unavailable"`, up to the scan
-  limit `maxUnavailableTargets` (default 100). Out of scope:
+  limit `maxUnavailableTargets` (default 100; CLI flag `-maxUnavailableTargets`).
+  Out of scope:
   - `Unknown`: a target that is disabled or has never been health-checked
     reports `Unknown`, not `Unavailable`. Disabled targets are covered by
     `OctoLintUnusedTargets`.
@@ -705,14 +714,16 @@ problem).
   mention.
 - Message: `The following targets are unavailable and have not recovered in the last 30 days:`
 
-### OctoLintUnavailableWorkers (skill-only)
-Not in the Octolint binary. The same check as `OctoLintUnavailableTargets`,
-for workers. An unreachable worker is easy to miss because the pool keeps
-running on its other workers, but it can stall steps that land on it.
+### OctoLintUnavailableWorkers
+`organization/octopus_unavailable_resources.go`.
+The same check as `OctoLintUnavailableTargets`, for workers. An unreachable
+worker is easy to miss because the pool keeps running on its other workers, but
+it can stall steps that land on it.
 - Scope: enabled workers with `HealthStatus == "Unavailable"`, up to the scan
-  limit `maxUnavailableWorkers` (default 100). `Unknown` (disabled or never
-  checked) is out of scope, as for targets. Map each worker's `WorkerPoolIds`
-  to pool names from the worker pool list.
+  limit `maxUnavailableWorkers` (default 100; CLI flag
+  `-maxUnavailableWorkers`). `Unknown` (disabled or never checked) is out of
+  scope, as for targets. Map each worker's `WorkerPoolIds` to pool names from
+  the worker pool list.
 - Logic: the same `find_events` query and the same transition-event meaning
   as `OctoLintUnavailableTargets`, with the worker's ID as `regarding`.
   Workers do record `MachineHealthy` events (message "Worker X became
