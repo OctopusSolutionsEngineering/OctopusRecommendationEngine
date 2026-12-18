@@ -39,10 +39,16 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		return itemTrimmed, len(itemTrimmed) != 0
 	})
 
+	adminServiceAccountsCheck, adminAgentServiceAccountsCheck := security.NewOctopusAdminServiceAccountChecks(o.client, config, o.errorHandler)
+
 	allChecks := []checks.OctopusCheck{
 		security.NewOctopusUnrotatedAccountsCheck(o.client, config, o.errorHandler),
 		security.NewOctopusDeploymentQueuedByAdminCheck(o.client, config, o.errorHandler),
 		security.NewOctopusPerpetualApiKeysCheck(o.client, config, o.errorHandler),
+		security.NewOctopusFullAccessAgentKeysCheck(o.client, config, o.errorHandler),
+		security.NewOctopusFailedLoginsCheck(o.client, config, o.errorHandler),
+		adminServiceAccountsCheck,
+		adminAgentServiceAccountsCheck,
 		security.NewOctopusDuplicatedGitCredentialsCheck(o.client, config, o.errorHandler),
 		security.NewOctopusInsecureK8sCheck(o.client, config, o.errorHandler),
 		security.NewOctopusInsecureFeedsCheck(o.client, config, o.errorHandler),

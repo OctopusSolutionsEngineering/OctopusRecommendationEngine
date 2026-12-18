@@ -16,6 +16,7 @@ func TestUnavailableAndProcessCandidateOptions(t *testing.T) {
 		"-maxUnavailableWorkers=4",
 		"-processSimilarityThreshold=0.9",
 		"-minTemplateSteps=5",
+		"-failedLoginDays=14",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -26,6 +27,9 @@ func TestUnavailableAndProcessCandidateOptions(t *testing.T) {
 	}
 	if cfg.ProcessSimilarityThreshold != 0.9 || cfg.MinTemplateSteps != 5 {
 		t.Fatalf("unexpected process candidate options: threshold=%v minSteps=%d", cfg.ProcessSimilarityThreshold, cfg.MinTemplateSteps)
+	}
+	if cfg.FailedLoginDays != 14 {
+		t.Fatalf("unexpected failed login window: %d", cfg.FailedLoginDays)
 	}
 }
 
@@ -45,5 +49,8 @@ func TestOrganizationCheckOptionDefaults(t *testing.T) {
 	}
 	if cfg.ProcessSimilarityThreshold != defaults.ProcessSimilarityThreshold || cfg.MinTemplateSteps != defaults.MinTemplateSteps {
 		t.Fatalf("unexpected process candidate defaults: threshold=%v minSteps=%d", cfg.ProcessSimilarityThreshold, cfg.MinTemplateSteps)
+	}
+	if cfg.FailedLoginDays != defaults.FailedLoginDays {
+		t.Fatalf("unexpected failed login default: %d", cfg.FailedLoginDays)
 	}
 }

@@ -5,11 +5,9 @@ description: Audit an Octopus Deploy space for configuration problems and best-p
 
 # Octolint via the Octopus MCP server
 
-This skill reproduces the 39 checks of Octolint (this repository), plus four
-skill-only security checks (`OctoLintFullAccessAgentKeys`,
-`OctoLintAdminServiceAccounts`, `OctoLintAdminAgentServiceAccounts` and
-`OctoLintFailedLogins`). `OctoLintProcessTemplateCandidates` is available in
-the CLI too and runs only when the user opts in. The skill is a
+This skill reproduces the 43 checks of Octolint (this repository).
+`OctoLintProcessTemplateCandidates` is available in the CLI too and runs only
+when the user opts in. The skill is a
 read-only audit driven through the `octopusdeploy` MCP tools, plus two bundled
 scripts: one for the API-key checks MCP can't reach, and one that compares
 deployment processes. The per-check logic, thresholds and messages are in
@@ -45,7 +43,7 @@ deployment processes. The per-check logic, thresholds and messages are in
    | `onlyTests` / `skipTests` | all | check selection (comma-separated IDs) |
    | `maxEnvironments` | 10 | OctoLintEnvironmentCount |
    | `maxDaysSinceLastTask` | 30 | OctoLintUnusedProjects, OctoLintUnusedTenants |
-   | `failedLoginDays` | 30 | OctoLintFailedLogins (skill-only): days of audit log to scan |
+   | `failedLoginDays` | 30 | OctoLintFailedLogins: days of audit log to scan |
    | `processSimilarityThreshold` / `minTemplateSteps` | 0.8 / 3 | OctoLintProcessTemplateCandidates (opt-in in the CLI via `onlyTests`) |
    | per-check scan limits (`maxUnusedVariablesProjects`, ...) | 100 | cap on projects/targets/tenants scanned; 0 = all |
    | `maxUnavailableTargets` / `maxUnavailableWorkers` | 100 / 100 | OctoLintUnavailableTargets / OctoLintUnavailableWorkers; 0 = all |
@@ -152,10 +150,10 @@ If a call fails for one item (404, permission), skip that item and continue,
 like Octolint's permissive error handler; if a whole check cannot run, report it
 as **Error** with the reason.
 
-The API-key checks, `OctoLintPerpetualApiKeys` and
-`OctoLintFullAccessAgentKeys`, and `OctoLintFailedLogins` don't use MCP,
-because the MCP server denylists API-key endpoints and the failed-login check
-needs them to name the owner of a key used in a failed login. Run the bundled
+For this skill's audit, the API-key checks, `OctoLintPerpetualApiKeys` and
+`OctoLintFullAccessAgentKeys`, and `OctoLintFailedLogins` don't use MCP, because
+the MCP server denylists API-key endpoints and the failed-login check needs
+them to name the owner of a key used in a failed login. Run the bundled
 `scripts/api_key_checks.py` once (Python 3, standard library only; on Windows
 use `py`) with `--url <server>` and `--days <failedLoginDays>`. It runs all
 three checks in one pass; use `--checks` to pick some. It reads credentials from

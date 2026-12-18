@@ -12,13 +12,15 @@ runs this script instead. It reads every user's API keys at most once and runs:
                                 too, identified by key ID.
   OctoLintFullAccessAgentKeys   keys issued to AI agents (ActorType "AiAgent")
                                 with full access (AccessLevel "FullAccess").
-                                Not in the Octolint binary; skill-only check.
+                                The skill uses this script; the CLI has a
+                                native implementation.
   OctoLintFailedLogins          failed and banned logins in the audit log over
                                 the last --days days (default 30). When an
                                 attempt used an API key, it names the key's
                                 owner: from the event itself when the log
                                 records it, otherwise by matching the key against
-                                every user's key hints. Skill-only check.
+                                every user's key hints. The skill uses this
+                                script; the CLI has a native implementation.
 
 Read-only: it only sends GET requests. Standard library only.
 

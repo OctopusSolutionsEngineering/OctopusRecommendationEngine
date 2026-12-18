@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Find projects whose deployment processes run the same steps in roughly the same order.
 
-Skill-only check OctoLintProcessTemplateCandidates (not in the Octolint binary).
-Groups of such projects are candidates for a Platform Hub process template.
+The skill implementation of OctoLintProcessTemplateCandidates, which is also
+available natively in the Octolint CLI. Groups of such projects are candidates
+for a Platform Hub process template.
 
 The skill gathers deployment processes through the Octopus MCP server and writes
 a *signature file* that holds only step kinds and names, never property values:

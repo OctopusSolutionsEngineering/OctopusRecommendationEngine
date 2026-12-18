@@ -129,8 +129,9 @@ Shared helpers (from `internal/checks/special_variables.go` and `default_steps.g
   `[CheckId] Error: ...` and the others still report); exit 2 = nothing could
   run (report each selected check as Error with the printed reason).
 
-### OctoLintFullAccessAgentKeys (skill-only)
-Not in the Octolint binary. Runs in the same `scripts/api_key_checks.py` pass
+### OctoLintFullAccessAgentKeys
+CLI implementation: `security/octopus_security_skill_checks.go`. For this
+skill's audit, it runs in the same `scripts/api_key_checks.py` pass
 (`--checks OctoLintFullAccessAgentKeys` for this check alone), with the same
 credential, permission and exit-code rules as `OctoLintPerpetualApiKeys`.
 - Data: every user's API keys (`/api/users/{id}/apikeys`).
@@ -142,8 +143,10 @@ credential, permission and exit-code rules as `OctoLintPerpetualApiKeys`.
   level that does the job, and should expire.
 - Message: `The following AI agent API keys have full access. Consider issuing agent keys with a narrower access level:` — lines `API-ABCD... (username, purpose: X, expires YYYY-MM-DD | never expires)`.
 
-### OctoLintFailedLogins (skill-only)
-Not in the Octolint binary. Runs in the same `scripts/api_key_checks.py` pass
+### OctoLintFailedLogins
+CLI implementation: `security/octopus_security_skill_checks.go`; the CLI option
+`-failedLoginDays` defaults to 30. For this skill's audit, it runs in the same
+`scripts/api_key_checks.py` pass
 (`--checks OctoLintFailedLogins` for this check alone), with the same
 credential rules as `OctoLintPerpetualApiKeys`. Option `failedLoginDays`
 (default 30), passed as `--days`.
@@ -252,8 +255,8 @@ Out of scope by design: powerful permissions that don't let an account change
 users, roles, teams, spaces or server settings, such as `BuiltInFeedAdminister`
 in the Build server role. They aren't admin under this definition.
 
-### OctoLintAdminServiceAccounts (skill-only)
-Not in the Octolint binary.
+### OctoLintAdminServiceAccounts
+CLI implementation: `security/octopus_admin_service_accounts_check.go`.
 - Data: `execute GET /api/users` with `isServiceAccount=true`, `take=1000`, and
   **no** `isActive` filter, so inactive accounts are included too.
 - For each service account, read its effective permissions and flag it if it has
@@ -273,9 +276,10 @@ Not in the Octolint binary.
   `ShawnTestAgent (AI agent) - System administrator (teams: Octopus Administrators)`,
   `Deployer (inactive) - Space admin in Default, Help-Tickets (teams: Space Managers)`.
 
-### OctoLintAdminAgentServiceAccounts (skill-only)
-Not in the Octolint binary. The AI-agent subset of the previous check, reported
-on its own because an autonomous agent with admin rights is the highest-risk case.
+### OctoLintAdminAgentServiceAccounts
+CLI implementation: `security/octopus_admin_service_accounts_check.go`. The
+AI-agent subset of the previous check, reported on its own because an
+autonomous agent with admin rights is the highest-risk case.
 - Data: `execute GET /api/users` with `serviceAccountType=Agent`, `take=1000`
   (`Agent` is the AI agent value; ordinary service accounts are `Standard`).
   Reuse the previous check's results when both run.

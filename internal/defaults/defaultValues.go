@@ -31,3 +31,4 @@ const MaxDeploymentTasks = 100
 const MaxDefaultStepNameProjects = 100
 const ProcessSimilarityThreshold = 0.8
 const MinTemplateSteps = 3
+const FailedLoginDays = 30

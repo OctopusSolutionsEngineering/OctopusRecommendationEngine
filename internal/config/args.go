@@ -85,6 +85,7 @@ type OctolintConfig struct {
 	MaxSha1CertificatesMachines               int
 	ProcessSimilarityThreshold                float64
 	MinTemplateSteps                          int
+	FailedLoginDays                           int
 }
 
 type StringSliceArgs []string
