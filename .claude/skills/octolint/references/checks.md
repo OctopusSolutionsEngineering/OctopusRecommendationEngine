@@ -413,10 +413,12 @@ on its own because an autonomous agent with admin rights is the highest-risk cas
 - Message: `The following projects have 20 or more steps:` — lines
   `Project (N steps)`.
 
-### OctoLintProcessTemplateCandidates (skill-only)
-Not in the Octolint binary. Finds projects whose deployment processes run the
-same steps in roughly the same order, so the shared steps could become one
-Platform Hub process template (step type `Octopus.ProcessTemplate`).
+### OctoLintProcessTemplateCandidates
+`organization/octopus_process_template_candidates.go`. Finds projects whose
+deployment processes run the same steps in roughly the same order, so the
+shared steps could become one Platform Hub process template (step type
+`Octopus.ProcessTemplate`). The CLI check is opt-in: select it with
+`-onlyTests=OctoLintProcessTemplateCandidates`.
 - **Opt-in:** run it only when the user asks for it or says yes to the
   question in SKILL.md Step 1. Otherwise report it as
   `Skipped — not requested`.
@@ -437,7 +439,9 @@ Platform Hub process template (step type `Octopus.ProcessTemplate`).
   template, or `"processTemplate": Properties["Octopus.Action.ProcessTemplate.Reference.Slug"]`
   for `Octopus.ProcessTemplate` actions. The exact format is in the script's
   docstring.
-- Run `py scripts/process_similarity.py <file>`, passing the options
+- The CLI options are `-processSimilarityThreshold` (default 0.8) and
+  `-minTemplateSteps` (default 3).
+- The skill runs `py scripts/process_similarity.py <file>`, passing the options
   `processSimilarityThreshold` as `--threshold` (default 0.8) and
   `minTemplateSteps` as `--min-steps` (default 3). Then delete the signature
   file.
@@ -678,14 +682,15 @@ not missing or behind the latest release.
   `from` = now − 30 days. Flag if none.
 - Message: `The following targets have not been healthy in the last 30 days:`
 
-### OctoLintUnavailableTargets (skill-only)
-Not in the Octolint binary. The binary's `OctoLintUnhealthyTargets` only looks
-at `Unhealthy`, where Octopus reached the machine but its health check failed.
-This check covers `Unavailable` deployment targets, where Octopus couldn't
-contact the machine at all (Tentacle stopped, machine off or gone, network
-problem).
+### OctoLintUnavailableTargets
+`organization/octopus_unavailable_resources.go`.
+Unlike `OctoLintUnhealthyTargets`, which covers `Unhealthy` targets where
+Octopus reached the machine but its health check failed, this check covers
+`Unavailable` deployment targets where Octopus couldn't contact the machine at
+all (Tentacle stopped, machine off or gone, network problem).
 - Scope: enabled targets with `HealthStatus == "Unavailable"`, up to the scan
-  limit `maxUnavailableTargets` (default 100). Out of scope:
+  limit `maxUnavailableTargets` (default 100; CLI flag `-maxUnavailableTargets`).
+  Out of scope:
   - `Unknown`: a target that is disabled or has never been health-checked
     reports `Unknown`, not `Unavailable`. Disabled targets are covered by
     `OctoLintUnusedTargets`.
@@ -705,14 +710,16 @@ problem).
   mention.
 - Message: `The following targets are unavailable and have not recovered in the last 30 days:`
 
-### OctoLintUnavailableWorkers (skill-only)
-Not in the Octolint binary. The same check as `OctoLintUnavailableTargets`,
-for workers. An unreachable worker is easy to miss because the pool keeps
-running on its other workers, but it can stall steps that land on it.
+### OctoLintUnavailableWorkers
+`organization/octopus_unavailable_resources.go`.
+The same check as `OctoLintUnavailableTargets`, for workers. An unreachable
+worker is easy to miss because the pool keeps running on its other workers, but
+it can stall steps that land on it.
 - Scope: enabled workers with `HealthStatus == "Unavailable"`, up to the scan
-  limit `maxUnavailableWorkers` (default 100). `Unknown` (disabled or never
-  checked) is out of scope, as for targets. Map each worker's `WorkerPoolIds`
-  to pool names from the worker pool list.
+  limit `maxUnavailableWorkers` (default 100; CLI flag
+  `-maxUnavailableWorkers`). `Unknown` (disabled or never checked) is out of
+  scope, as for targets. Map each worker's `WorkerPoolIds` to pool names from
+  the worker pool list.
 - Logic: the same `find_events` query and the same transition-event meaning
   as `OctoLintUnavailableTargets`, with the worker's ID as `regarding`.
   Workers do record `MachineHealthy` events (message "Worker X became

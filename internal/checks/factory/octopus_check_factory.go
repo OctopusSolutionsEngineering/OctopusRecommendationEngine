@@ -56,12 +56,15 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		organization.NewOctopusProjectTooManyStepsCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusLifecycleRetentionPolicyCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusUnusedTargetsCheck(o.client, config, o.errorHandler),
+		organization.NewOctopusUnavailableTargetsCheck(o.client, config, o.errorHandler),
+		organization.NewOctopusUnavailableWorkersCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusProjectSpecificEnvironmentCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusTenantsInsteadOfTagsCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusProjectGroupsWithExclusiveEnvironmentsCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusUnhealthyTargetCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusUnusedProjectsCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusUnusedTenantsCheck(o.client, config, o.errorHandler),
+		organization.NewOctopusProcessTemplateCandidatesCheck(o.client, config, o.errorHandler),
 		performance.NewOctopusDeploymentQueuedTimeCheck(o.client, config, o.url, o.space, o.errorHandler),
 		naming.NewOctopusProjectContainerImageRegex(o.client, config, o.errorHandler),
 		naming.NewOctopusInvalidVariableNameCheck(o.client, config, o.errorHandler),
@@ -77,6 +80,8 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 
 	return lo.Filter(allChecks, func(item checks.OctopusCheck, index int) bool {
 		return slices.Index(skipChecksSlice, item.Id()) == -1 &&
-			(len(onlyChecksSlice) == 0 || slices.Index(onlyChecksSlice, item.Id()) != -1)
+			(len(onlyChecksSlice) == 0 || slices.Index(onlyChecksSlice, item.Id()) != -1) &&
+			(item.Id() != organization.OctoLintProcessTemplateCandidates ||
+				slices.Index(onlyChecksSlice, item.Id()) != -1)
 	}), nil
 }

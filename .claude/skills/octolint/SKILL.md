@@ -5,12 +5,11 @@ description: Audit an Octopus Deploy space for configuration problems and best-p
 
 # Octolint via the Octopus MCP server
 
-This skill reproduces the 36 checks of Octolint (this repository), plus seven
-skill-only checks: four for security (`OctoLintFullAccessAgentKeys`,
-`OctoLintAdminServiceAccounts`, `OctoLintAdminAgentServiceAccounts`,
-`OctoLintFailedLogins`) and three for organization
-(`OctoLintProcessTemplateCandidates`, run only when the user opts in;
-`OctoLintUnavailableTargets` and `OctoLintUnavailableWorkers`). It is a
+This skill reproduces the 39 checks of Octolint (this repository), plus four
+skill-only security checks (`OctoLintFullAccessAgentKeys`,
+`OctoLintAdminServiceAccounts`, `OctoLintAdminAgentServiceAccounts` and
+`OctoLintFailedLogins`). `OctoLintProcessTemplateCandidates` is available in
+the CLI too and runs only when the user opts in. The skill is a
 read-only audit driven through the `octopusdeploy` MCP tools, plus two bundled
 scripts: one for the API-key checks MCP can't reach, and one that compares
 deployment processes. The per-check logic, thresholds and messages are in
@@ -47,9 +46,9 @@ deployment processes. The per-check logic, thresholds and messages are in
    | `maxEnvironments` | 10 | OctoLintEnvironmentCount |
    | `maxDaysSinceLastTask` | 30 | OctoLintUnusedProjects, OctoLintUnusedTenants |
    | `failedLoginDays` | 30 | OctoLintFailedLogins (skill-only): days of audit log to scan |
-   | `processSimilarityThreshold` / `minTemplateSteps` | 0.8 / 3 | OctoLintProcessTemplateCandidates (skill-only) |
+   | `processSimilarityThreshold` / `minTemplateSteps` | 0.8 / 3 | OctoLintProcessTemplateCandidates (opt-in in the CLI via `onlyTests`) |
    | per-check scan limits (`maxUnusedVariablesProjects`, ...) | 100 | cap on projects/targets/tenants scanned; 0 = all |
-   | `maxUnavailableTargets` / `maxUnavailableWorkers` | 100 / 100 | OctoLintUnavailableTargets / OctoLintUnavailableWorkers (skill-only); 0 = all |
+   | `maxUnavailableTargets` / `maxUnavailableWorkers` | 100 / 100 | OctoLintUnavailableTargets / OctoLintUnavailableWorkers; 0 = all |
    | `excludeProjects`, `excludeProjectsRegex`, `excludeProjectsExcept` | none | project filtering for project-based checks |
    | `variableNameRegex`, `targetNameRegex`, `targetRoleRegex`, `lifecycleNameRegex`, `projectReleaseTemplateRegex`, `projectStepWorkerPoolRegex`, `containerImageRegex` | empty | naming checks — **skip the check when its regex is empty** |
    If the repo has an `octolint.yaml`, read it for these values.

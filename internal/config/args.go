@@ -74,6 +74,8 @@ type OctolintConfig struct {
 	MaxDeploymentsByAdminProjects             int
 	MaxUnusedTargets                          int
 	MaxUnhealthyTargets                       int
+	MaxUnavailableTargets                     int
+	MaxUnavailableWorkers                     int
 	MaxTenantTagsTargets                      int
 	MaxTenantTagsTenants                      int
 	MaxInvalidRoleTargets                     int
@@ -81,6 +83,8 @@ type OctolintConfig struct {
 	MaxInsecureK8sTargets                     int
 	MaxDeploymentTasks                        int
 	MaxSha1CertificatesMachines               int
+	ProcessSimilarityThreshold                float64
+	MinTemplateSteps                          int
 }
 
 type StringSliceArgs []string
