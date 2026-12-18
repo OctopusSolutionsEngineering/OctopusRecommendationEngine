@@ -9,9 +9,28 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/octoclient"
 )
 
+func writeTestOctopusRoot(writer http.ResponseWriter, path string) bool {
+	if path != "/api" && path != "/api/" && path != "/api/Spaces-1" {
+		return false
+	}
+
+	writer.Header().Set("Content-Type", "application/json")
+	_, _ = writer.Write([]byte(`{
+		"Application": "Octopus Deploy",
+		"Version": "2023.1.9626",
+		"ApiVersion": "3.0.0",
+		"InstallationId": "79af4d4a-dc7f-479c-b0c5-8bf30cb0a827",
+		"Links": {"Self": "/api"}
+	}`))
+	return true
+}
+
 func TestGetPoliciesPagesUsingTotalItemsCount(t *testing.T) {
 	requestedSkips := make([]string, 0)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if writeTestOctopusRoot(writer, request.URL.Path) {
+			return
+		}
 		switch request.URL.Path {
 		case "/api/platformhub/versioncontrol":
 			_, _ = writer.Write([]byte(`{"DefaultBranch":"main"}`))
@@ -44,6 +63,9 @@ func TestGetPoliciesPagesUsingTotalItemsCount(t *testing.T) {
 
 func TestGetTemplateVersionSummaryFindsLatestStableAfterPrerelease(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if writeTestOctopusRoot(writer, request.URL.Path) {
+			return
+		}
 		if request.URL.Path != "/api/platformhub/processtemplates/demo/versions" {
 			http.NotFound(writer, request)
 			return
